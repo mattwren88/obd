@@ -37,7 +37,7 @@ async function attach() {
   return (expression) => new Promise((resolve, reject) => {
     id += 1;
     const mine = id;
-    const timer = setTimeout(() => reject(new Error('page did not respond')), 15000);
+    const timer = setTimeout(() => reject(new Error(`page did not respond to ${expression.slice(0, 80)}`)), 15000);
     ws.addEventListener('message', function on(e) {
       const message = JSON.parse(e.data);
       if (message.id !== mine) return;
@@ -193,7 +193,8 @@ async function main() {
   const running = () => /isForeground=true/.test(shell(`dumpsys activity services ${APP}`));
   const onScreen = () => new RegExp(`ResumedActivity.*${APP}`).test(shell('dumpsys activity activities'));
   const service = (action) => shell(`am start-foreground-service -n ${APP}/.KeepAliveService -a ${action}`);
-  await again(`localStorage.setItem('obd-adapter', '11:22:33:44:55:66');
+  const rooted = await attach(); // becoming root dropped the old link
+  await rooted(`localStorage.setItem('obd-adapter', '11:22:33:44:55:66');
     localStorage.setItem('obd-settings', JSON.stringify({ auto: { address: 'AA:BB:CC:DD:EE:FF', name: 'Stereo' } }))`);
   await wait(3000); // storage reaches the disk
   shell('input keyevent HOME');
