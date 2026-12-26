@@ -1,3 +1,4 @@
+import { native, onNative } from '../native.js';
 import { DEFAULT_GAUGES, PIDS, pidKey } from '../obd/pids.js';
 
 const KEY = 'obd-settings';
@@ -21,8 +22,15 @@ function load() {
 export const settings = load();
 
 export function applyTheme() {
-  document.documentElement.dataset.theme = settings.theme;
+  let { theme } = settings;
+  if (native) {
+    if (theme === 'auto') theme = native.isNight() ? 'dark' : 'light';
+    native.setNight(theme === 'dark');
+  }
+  document.documentElement.dataset.theme = theme;
 }
+
+onNative('night', applyTheme);
 
 export function save(changes) {
   Object.assign(settings, changes);

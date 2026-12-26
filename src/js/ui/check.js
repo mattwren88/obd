@@ -1,3 +1,4 @@
+import { native } from '../native.js';
 import { serialSupported } from '../obd/serial.js';
 import { explain, URGENCY } from '../data/codes.js';
 import { allCodes } from '../car.js';
@@ -13,7 +14,7 @@ const KINDS = {
 };
 
 function welcome(car) {
-  const supported = serialSupported();
+  const supported = native || serialSupported();
   return h('section', { class: 'welcome' },
     h('h1', {}, 'Find out what your car is trying to tell you'),
     car.error && h('p', { class: 'alert', role: 'alert' }, icon('soon'), car.error),
@@ -95,6 +96,23 @@ function confirmClear(car) {
     h('div', { class: 'actions' }, h('button', {
       class: 'button danger', type: 'button', onclick: () => { box.close(); car.clearCodes(); },
     }, 'Clear codes')));
+}
+
+// Resolves to the chosen device, or null if the dialog was dismissed.
+export function pickDevice(devices) {
+  return new Promise((resolve) => {
+    let chosen = null;
+    const rows = devices.map((device) => h('button', {
+      class: 'row device', type: 'button', onclick: () => { chosen = device; box.close(); },
+    }, h('span', { class: 'row-text' }, device.name)));
+    const box = dialog('Choose your adapter',
+      h('p', { class: 'hint' }, devices.length
+        ? 'These are the devices paired with this phone. Adapters are often called OBDII, OBD2 or V-LINK.'
+        : 'Nothing is paired with this phone yet. Pair the adapter in Bluetooth settings, then connect again.'),
+      devices.length > 0 && h('div', {}, rows),
+      h('button', { class: 'button', type: 'button', onclick: () => { box.close(); native.bluetoothSettings(); } }, 'Open Bluetooth settings'));
+    box.addEventListener('close', () => resolve(chosen));
+  });
 }
 
 export function healthNotes(car) {

@@ -18,7 +18,9 @@
     "lint:js": "eslint src/js test",
     "lint:css": "stylelint \"src/scss/**/*.scss\"",
     "lint:watch": "nodemon --watch src/js --watch src/scss --ignore src/scss/compiled.css --ext js,scss --exec \"npm run lint\"",
-    "test": "node --test"
+    "test": "node --test test/obd.test.mjs",
+    "android:web": "npm run build && node scripts/android-web.js",
+    "android": "npm run android:web && gradle -p android assembleDebug"
   },
   "browserslist": [
     "last 4 Chrome versions",

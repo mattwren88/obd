@@ -1,12 +1,11 @@
 # Dashlight
 
-Car diagnostics in the browser: plain-English trouble codes, live gauges, and scan and trip history. No ads, no account; data stays on the phone.
+Car diagnostics for Android: plain-English trouble codes, live gauges, and scan and trip history. No ads, no account; data stays on the phone.
 
 ## What you need
 
-- An Android phone with Chrome 138 or newer (the first version that can use classic Bluetooth serial devices)
+- An Android phone (Android 10 or newer)
 - An ELM327-compatible classic Bluetooth adapter, paired in Android's Bluetooth settings
-- The app served over HTTPS. Chrome blocks Bluetooth on plain HTTP pages
 
 No car handy? Choose "Try a demo car".
 
@@ -17,6 +16,14 @@ npm install
 npm run dev
 ```
 
+That runs the interface in a desktop browser, demo car included. To build the app (needs the Android SDK and Gradle 8.13+):
+
+```bash
+npm run android
+```
+
+The APK lands in `android/app/build/outputs/apk/debug/`. Updates only install over an app signed with the same key, so keep `android/signing.jks` backed up. It is deliberately not in the repository.
+
 `npm test` runs the protocol and logic tests, `npm run lint` the linters, `npm run build` the production build.
 
 | Path | What it does |
@@ -26,12 +33,10 @@ npm run dev
 | `src/js/insights.js` | Observations drawn from live readings |
 | `src/js/car.js` | Connection state, polling, trip recording |
 | `src/js/ui/` | Screens |
-
-## Publish
-
-Pushing to `main` builds and deploys to GitHub Pages, once Pages is set to "GitHub Actions" in the repository settings.
+| `src/js/native.js`, `android/` | The Android app: Bluetooth, background recording, files |
 
 ## Limits
 
 - Reads the engine side only (standard OBD-II). ABS, airbag and other maker-specific modules aren't covered.
-- Trips record only while the app is open on screen.
+- Trips record while connected, including with the screen off. Swiping the app away ends the connection.
+- After ten minutes with the car switched off, it disconnects by itself.

@@ -37,7 +37,7 @@ export function dialog(title, ...body) {
   const close = h('button', { class: 'button quiet', type: 'button', onclick: () => el.close() }, 'Close');
   const el = h('dialog', { 'aria-label': title },
     h('header', { class: 'dialog-head' }, h('h2', {}, title), close),
-    h('div', { class: 'dialog-body' }, ...body));
+    h('div', { class: 'dialog-body' }, ...body.filter(Boolean)));
   el.addEventListener('click', (e) => { if (e.target === el) el.close(); });
   el.addEventListener('close', () => el.remove());
   document.body.append(el);

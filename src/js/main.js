@@ -1,6 +1,7 @@
 import { Car } from './car.js';
+import { native, onNative } from './native.js';
 import { useStore } from './store.js';
-import { checkView } from './ui/check.js';
+import { checkView, pickDevice } from './ui/check.js';
 import { dialog, h, icon } from './ui/dom.js';
 import { historyView } from './ui/history.js';
 import { liveView } from './ui/live.js';
@@ -9,7 +10,7 @@ import { applyTheme, save, settings } from './ui/settings.js';
 applyTheme();
 useStore(false).catch(() => {});
 
-const car = new Car();
+const car = new Car(pickDevice);
 const views = { check: checkView(car), live: liveView(car), history: historyView(car) };
 const labels = { check: 'Check', live: 'Live', history: 'History' };
 const panels = {};
@@ -64,6 +65,10 @@ function showStatus() {
 // Keep the screen on while connected. Android drops the lock whenever the app is hidden.
 let lock = null;
 async function keepAwake() {
+  if (native) {
+    native.setActive(car.state === 'connected');
+    return;
+  }
   const wanted = car.state === 'connected' && document.visibilityState === 'visible';
   try {
     if (wanted && (!lock || lock.released)) lock = await navigator.wakeLock.request('screen');
@@ -78,7 +83,26 @@ document.addEventListener('visibilitychange', keepAwake);
 showStatus();
 select('check');
 
-if ('serviceWorker' in navigator && !['localhost', '127.0.0.1'].includes(window.location.hostname)) {
+if (native) {
+  const setInsets = ({ top, bottom }) => {
+    document.documentElement.style.setProperty('--safe-top', `${top}px`);
+    document.documentElement.style.setProperty('--safe-bottom', `${bottom}px`);
+  };
+  onNative('insets', setInsets);
+  setInsets(JSON.parse(native.insets()));
+  // Android's back button: close a dialog, then a detail page, then return to Check.
+  window.onNativeBack = () => {
+    const box = document.querySelector('dialog[open]');
+    if (box) box.close();
+    else if (panels.history.hidden || !views.history.goBack()) {
+      if (!panels.check.hidden) return false;
+      select('check');
+    }
+    return true;
+  };
+}
+
+if (!native && 'serviceWorker' in navigator && !['localhost', '127.0.0.1'].includes(window.location.hostname)) {
   navigator.serviceWorker.register('sw.js');
 }
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist();

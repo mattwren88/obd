@@ -1,5 +1,6 @@
 import { PIDS, pidKey, VOLTAGE } from '../obd/pids.js';
 import { allCodes } from '../car.js';
+import { native } from '../native.js';
 import * as store from '../store.js';
 import { lineChart } from './chart.js';
 import { codeList } from './check.js';
@@ -23,6 +24,10 @@ export function toCsv(samples) {
 }
 
 function download(name, text) {
+  if (native) {
+    native.saveFile(name, text);
+    return;
+  }
   const url = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
   h('a', { href: url, download: name }).click();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
@@ -111,5 +116,11 @@ export function historyView(car) {
   // Switching between demo and real data must not leave the other's detail open.
   car.addEventListener('status', () => { if (car.state !== 'connected' && detail) { detail = false; render(); } });
   render();
-  return { root, render: () => { detail = false; render(); } };
+  const goBack = () => {
+    if (!detail) return false;
+    detail = false;
+    render();
+    return true;
+  };
+  return { root, goBack, render: () => { detail = false; render(); } };
 }

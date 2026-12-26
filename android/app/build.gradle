@@ -1,0 +1,31 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.mattwren.dashlight'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'com.mattwren.dashlight'
+        minSdk 29
+        targetSdk 35
+        versionCode 1
+        versionName '1.0'
+    }
+    // Android only installs an update signed with the same key as the installed app.
+    // Keep android/signing.jks somewhere safe; without it a throwaway key is used.
+    def key = rootProject.file('signing.jks')
+    if (key.exists()) {
+        signingConfigs.debug {
+            storeFile key
+            storePassword 'dashlight'
+            keyAlias 'dashlight'
+            keyPassword 'dashlight'
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

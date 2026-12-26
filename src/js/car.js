@@ -2,10 +2,12 @@ import { Elm327, ObdError } from './obd/elm327.js';
 import { PIDS, VOLTAGE } from './obd/pids.js';
 import { DemoTransport } from './obd/demo.js';
 import { SerialTransport } from './obd/serial.js';
+import { native, NativeTransport } from './native.js';
 import { addSample, emptyStats } from './trips.js';
 import * as store from './store.js';
 
 const FRESH = 10000;
+const QUIET_LIMIT = 10 * 60 * 1000;
 const HISTORY = 5 * 60 * 1000;
 const FAST = [0x0c, 0x0d];
 
@@ -13,8 +15,10 @@ const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 // Owns the connection. Emits: status, reading, scan, history.
 export class Car extends EventTarget {
-  constructor() {
+  // pickDevice(devices) asks the user to choose a paired adapter (Android app only)
+  constructor(pickDevice) {
     super();
+    this.pickDevice = pickDevice;
     this.reset();
   }
 
@@ -48,9 +52,13 @@ export class Car extends EventTarget {
     let transport;
     try {
       if (kind === 'demo') transport = new DemoTransport();
-      else transport = (kind === 'auto' && await SerialTransport.remembered()) || await SerialTransport.choose();
+      else {
+        const Transport = native ? NativeTransport : SerialTransport;
+        transport = (kind === 'auto' && await Transport.remembered()) || await Transport.choose(this.pickDevice);
+      }
     } catch (err) {
-      if (err.name !== 'NotFoundError') this.error = 'Chrome couldn’t list your adapters. Check that Bluetooth is on and Chrome is allowed to use nearby devices.';
+      if (err instanceof ObdError) this.error = err.message;
+      else if (err.name !== 'NotFoundError') this.error = 'Chrome couldn’t list your adapters. Check that Bluetooth is on and Chrome is allowed to use nearby devices.';
       this.emit('status');
       return;
     }
@@ -156,6 +164,10 @@ export class Car extends EventTarget {
       if (Date.now() - lastSample >= 1000) {
         lastSample = Date.now();
         this.sample(lastSample);
+      }
+      if (Date.now() - lastReply > QUIET_LIMIT) { // spare both batteries
+        this.disconnect('Disconnected, because the car was switched off for ten minutes.');
+        return;
       }
       if (!awake) await wait(1500);
     }
