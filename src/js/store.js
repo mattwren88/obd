@@ -1,0 +1,67 @@
+// History lives in this browser only. Demo data gets its own database.
+let current;
+
+const wrap = (request) => new Promise((resolve, reject) => {
+  request.onsuccess = () => resolve(request.result);
+  request.onerror = () => reject(request.error);
+});
+
+const done = (tx) => new Promise((resolve, reject) => {
+  tx.oncomplete = () => resolve();
+  tx.onerror = () => reject(tx.error);
+  tx.onabort = () => reject(tx.error);
+});
+
+export function useStore(demo) {
+  const request = indexedDB.open(demo ? 'obd-demo' : 'obd', 1);
+  request.onupgradeneeded = () => {
+    const db = request.result;
+    db.createObjectStore('scans', { keyPath: 'id' });
+    db.createObjectStore('trips', { keyPath: 'id' });
+    db.createObjectStore('samples', { keyPath: ['trip', 't'] });
+  };
+  current = wrap(request);
+  return current;
+}
+
+async function open(stores, mode) {
+  const db = await current;
+  return db.transaction(stores, mode);
+}
+
+const byTrip = (id) => IDBKeyRange.bound([id, 0], [id, Infinity]);
+
+export async function list(store) {
+  const tx = await open(store, 'readonly');
+  return wrap(tx.objectStore(store).getAll());
+}
+
+export async function get(store, id) {
+  const tx = await open(store, 'readonly');
+  return wrap(tx.objectStore(store).get(id));
+}
+
+export async function putScan(scan) {
+  const tx = await open('scans', 'readwrite');
+  tx.objectStore('scans').put(scan);
+  return done(tx);
+}
+
+export async function putTrip(trip, samples) {
+  const tx = await open(['trips', 'samples'], 'readwrite');
+  tx.objectStore('trips').put(trip);
+  samples.forEach((s) => tx.objectStore('samples').put({ trip: trip.id, ...s }));
+  return done(tx);
+}
+
+export async function samplesFor(id) {
+  const tx = await open('samples', 'readonly');
+  return wrap(tx.objectStore('samples').getAll(byTrip(id)));
+}
+
+export async function remove(store, id) {
+  const tx = await open(store === 'trips' ? ['trips', 'samples'] : [store], 'readwrite');
+  tx.objectStore(store).delete(id);
+  if (store === 'trips') tx.objectStore('samples').delete(byTrip(id));
+  return done(tx);
+}

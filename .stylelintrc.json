@@ -1,0 +1,9 @@
+{
+  "extends": "stylelint-config-standard-scss",
+  "ignoreFiles": ["src/scss/compiled.css"],
+  "rules": {
+    "color-named": "never",
+    "selector-class-pattern": null,
+    "no-descending-specificity": null
+  }
+}

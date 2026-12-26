@@ -1,0 +1,145 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+  cleanLines, decodeDtc, dtcsFrom, findError, parseMessages, supportedFrom, vinFrom,
+} from '../src/js/obd/protocol.js';
+import { PIDS } from '../src/js/obd/pids.js';
+import { Elm327 } from '../src/js/obd/elm327.js';
+import { DemoTransport, frames } from '../src/js/obd/demo.js';
+import { CODES, explain, URGENCY } from '../src/js/data/codes.js';
+import { insights } from '../src/js/insights.js';
+import { addSample, emptyStats } from '../src/js/trips.js';
+import { firstSeen } from '../src/js/car.js';
+
+const parse = (raw, protocol, cmd) => parseMessages(cleanLines(raw, cmd), protocol);
+
+test('decodes trouble code bytes', () => {
+  assert.equal(decodeDtc(0x01, 0x71), 'P0171');
+  assert.equal(decodeDtc(0xc1, 0x00), 'U0100');
+  assert.equal(decodeDtc(0x40, 0x35), 'C0035');
+  assert.equal(decodeDtc(0x9a, 0xbc), 'B1ABC');
+});
+
+test('reads an 11-bit CAN reply with echo, search text and spaces', () => {
+  const [m] = parse('010C\rSEARCHING...\r7E8 04 41 0C 1A F8 00 00 00\r\r', '6', '010C');
+  assert.deepEqual(m, { ecu: '7E8', data: [0x41, 0x0c, 0x1a, 0xf8] });
+  assert.equal(PIDS[0x0c].decode(m.data.slice(2)), 1726);
+});
+
+test('reads 29-bit CAN and drops padding', () => {
+  const messages = parse('18DAF1100643010171AAAAAA'.replace('0643', '0443'), '7');
+  assert.deepEqual(dtcsFrom(messages, '7'), ['P0171']);
+});
+
+test('reassembles interleaved multi-part replies from two modules', () => {
+  const engine = frames([0x43, 4, 0x01, 0x71, 0x04, 0x20, 0x03, 0x00, 0x04, 0x42], '7E8');
+  const gearbox = frames([0x43, 3, 0x07, 0x00, 0x07, 0x15, 0x07, 0x30], '7E9');
+  const messages = parse([engine[0], gearbox[0], engine[1], gearbox[1]].join('\r'), '6');
+  assert.deepEqual(dtcsFrom(messages, '6').sort(), ['P0171', 'P0300', 'P0420', 'P0442', 'P0700', 'P0715', 'P0730']);
+});
+
+test('discards a multi-part reply with a missing frame', () => {
+  const lines = frames(Array(20).fill(1));
+  assert.equal(parseMessages([lines[0], lines[2]], '6').length, 0);
+});
+
+test('reads pre-CAN codes, which have no count byte', () => {
+  const messages = parse('BUS INIT: ...OK\r48 6B 10 43 01 71 04 20 00 00 5A\r', '3');
+  assert.deepEqual(dtcsFrom(messages, '3'), ['P0171', 'P0420']);
+});
+
+test('reads the VIN on CAN and pre-CAN cars', () => {
+  const vin = '1HGCM82633A004352';
+  const bytes = [...vin].map((c) => c.charCodeAt(0));
+  assert.equal(vinFrom(parseMessages(frames([0x49, 2, 1, ...bytes]), '6'), '6'), vin);
+  const padded = [0, 0, 0, ...bytes];
+  const legacy = [0, 1, 2, 3, 4].map((i) => ({ data: [0x49, 2, i + 1, ...padded.slice(i * 4, i * 4 + 4)] }));
+  assert.equal(vinFrom(legacy.reverse(), '3'), vin);
+});
+
+test('spots adapter errors', () => {
+  assert.equal(findError(cleanLines('SEARCHING...\rUNABLE TO CONNECT\r')).key, 'UNABLETOCONNECT');
+  assert.equal(findError(cleanLines('BUS INIT: ...ERROR\r')).key, 'BUSINIT:ERROR');
+  assert.equal(findError(cleanLines('NO DATA')), null);
+});
+
+test('decodes the supported sensor bitmap', () => {
+  const pids = supportedFrom([{ data: [0x41, 0, 0xbe, 0x1f, 0xa8, 0x13] }], 0);
+  assert.deepEqual([...pids], [1, 3, 4, 5, 6, 7, 12, 13, 14, 15, 16, 17, 19, 21, 28, 31, 32]);
+});
+
+test('full session against the demo car: scan, clear, rescan', async () => {
+  const elm = new Elm327(new DemoTransport({ delay: 1 }));
+  await elm.init();
+  assert.equal(elm.protocol, '6');
+  assert.ok(elm.supported.has(0x46));
+  assert.equal(await elm.readVin(), '1HGCM82633A004352');
+  const before = await elm.scan();
+  assert.deepEqual(before.stored, ['P0171', 'P0442']);
+  assert.deepEqual(before.pending, ['P0302']);
+  assert.deepEqual(before.status, { mil: true, count: 2 });
+  assert.equal(before.freeze.code, 'P0171');
+  assert.equal(before.freeze.values[0x05], 91);
+  assert.equal(before.freeze.values[0x0c], 800);
+  await elm.clearCodes();
+  assert.deepEqual((await elm.scan()).stored, []);
+});
+
+function scripted(reply) {
+  const transport = { sent: [], async write(text) { this.sent.push(text); const out = reply(text.trim(), this); if (out) setTimeout(() => this.onData(out), 1); } };
+  return new Elm327(transport);
+}
+
+test('no answer is reported as unknown, never as "no codes"', async () => {
+  const scan = await scripted(() => 'NO DATA\r\r>').scan();
+  assert.equal(scan.stored, null);
+  assert.equal(scan.status, null);
+});
+
+test('a refused clear is an error, even after a "please wait"', async () => {
+  await assert.rejects(scripted(() => '7E8037F0422\r>').clearCodes(), { key: 'REFUSED' });
+  await scripted(() => '7E8037F0478\r7E80144\r>').clearCodes();
+});
+
+test('a late reply is not mistaken for the next answer', async () => {
+  const elm = scripted((cmd, t) => {
+    if (cmd === '010C') { setTimeout(() => t.onData('7E804410C1AF8\r>'), 60); return null; }
+    return cmd ? '7E803410D32\r>' : null;
+  });
+  const slow = elm.send('010C', 20);
+  const next = elm.readPid(0x0d);
+  await assert.rejects(slow, { key: 'TIMEOUT' });
+  assert.equal(await next, 50);
+});
+
+test('every explained code is complete', () => {
+  Object.keys(CODES).forEach((code) => {
+    const e = explain(code);
+    assert.ok(e.title && e.meaning && URGENCY[e.urgency] && e.causes.length && e.checks.length, code);
+  });
+  assert.match(explain('P0304').title, /cylinder 4/);
+  assert.match(explain('P0141').title, /bank 1, sensor 2/);
+  assert.match(explain('P0155').title, /bank 2, sensor 1/);
+  assert.match(explain('P1234').title, /maker/);
+  ['P0A80', 'B1ABC', 'U3000', 'P0149', 'P3400', 'C0035'].forEach((c) => assert.equal(explain(c).known, false));
+});
+
+test('insights flag real problems and stay quiet otherwise', () => {
+  const from = (values) => insights((k) => (values[k] === undefined ? null : values[k]), (k, v) => String(v));
+  assert.deepEqual(from({}), []);
+  assert.deepEqual(from({ 0x0c: 800, 0x05: 92, volts: 14.1, 0x07: 2 }), []);
+  assert.deepEqual(from({ 0x0c: 800, 0x05: 118, volts: 12.1, 0x07: 15 }).map((n) => n.urgency), ['stop', 'soon', 'soon']);
+  assert.equal(from({ 0x0c: 800, 0x07: -14, 0x09: 3 })[0].title, 'Running rich');
+});
+
+test('trip distance ignores gaps in the data', () => {
+  const at = (s, speed) => ({ t: s * 1000, v: { 0x0d: speed } });
+  const stats = [at(0, 60), at(1, 60), at(2, 60), at(600, 60)].reduce(addSample, emptyStats());
+  assert.ok(Math.abs(stats.distance - 2 / 60) < 1e-9);
+});
+
+test('tracks when a code first appeared', () => {
+  const scan = (id, stored) => ({ id, stored });
+  const history = [scan(1, ['P0171']), scan(2, []), scan(3, ['P0171']), scan(4, null), scan(5, ['P0171'])];
+  assert.deepEqual(firstSeen(scan(6, ['P0171', 'P0420']), history), { P0171: 3, P0420: null });
+});

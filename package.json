@@ -1,0 +1,49 @@
+{
+  "name": "obd",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Ad-free car diagnostics in the browser, for ELM327 Bluetooth adapters",
+  "scripts": {
+    "dev": "npm run build && concurrently \"npm:watch:styles\" \"npm:watch:js\" \"npm:lint:watch\" \"npm:serve\"",
+    "build": "npm run fonts && npm run scss && npm run css && npm run js:build && npm run images",
+    "scss": "sass --no-source-map src/scss/main.scss src/scss/compiled.css",
+    "css": "NODE_ENV=production postcss src/scss/compiled.css --no-map -o assets/css/main.css",
+    "watch:styles": "chokidar \"src/scss/**/*.scss\" -c \"npm run scss && npm run css\"",
+    "js:build": "esbuild src/js/main.js --bundle --minify --format=iife --target=es2018 --outfile=assets/js/main.js",
+    "watch:js": "esbuild src/js/main.js --bundle --sourcemap --format=iife --target=es2018 --outfile=assets/js/main.js --watch=forever",
+    "images": "node scripts/optimize-images.js",
+    "fonts": "node scripts/copy-fonts.js",
+    "serve": "browser-sync start --server --no-open --files \"assets/css/*.css, assets/js/*.js, *.html\"",
+    "lint": "npm run lint:js && npm run lint:css",
+    "lint:js": "eslint src/js test",
+    "lint:css": "stylelint \"src/scss/**/*.scss\"",
+    "lint:watch": "nodemon --watch src/js --watch src/scss --ignore src/scss/compiled.css --ext js,scss --exec \"npm run lint\"",
+    "test": "node --test"
+  },
+  "browserslist": [
+    "last 4 Chrome versions",
+    "last 4 ChromeAndroid versions",
+    "last 2 Safari versions"
+  ],
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@fontsource/barlow": "^6.0.0",
+    "@fontsource/barlow-semi-condensed": "^6.0.0",
+    "browser-sync": "^3.0.4",
+    "chokidar-cli": "^3.0.0",
+    "concurrently": "^10.1.0",
+    "cssnano": "^10.2.0",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1",
+    "nodemon": "^3.1.14",
+    "postcss": "^8.5.35",
+    "postcss-cli": "^12.0.0",
+    "postcss-import": "^17.0.1",
+    "postcss-preset-env": "^11.6.3",
+    "sass": "^2.3.0",
+    "sharp": "^0.35.6",
+    "stylelint": "^18.3.0",
+    "stylelint-config-standard-scss": "^18.0.0"
+  }
+}
