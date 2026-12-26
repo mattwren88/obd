@@ -1,4 +1,4 @@
-// The bridge to the Android app (android/.../MainActivity.java). In a normal
+// The bridge to the Android app (android/.../Engine.java). In a normal
 // browser `native` is null and the app falls back to web features.
 import { log } from './log.js';
 import { ObdError } from './obd/elm327.js';
@@ -21,7 +21,7 @@ function remember(address) {
   }
 }
 
-function recall() {
+export function recall() {
   try {
     return localStorage.getItem(KEY);
   } catch {
@@ -35,7 +35,7 @@ const PROBLEMS = {
   missing: 'This phone doesn’t have Bluetooth.',
 };
 
-async function pairedDevices() {
+export async function pairedDevices() {
   const result = await new Promise((resolve) => {
     bus.addEventListener('devices', (e) => resolve(e.detail), { once: true });
     native.findDevices();

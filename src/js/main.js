@@ -2,6 +2,7 @@ import { Car } from './car.js';
 import { hasLog, logText } from './log.js';
 import { native, onNative } from './native.js';
 import * as store from './store.js';
+import { setUpAuto } from './ui/auto.js';
 import { setUpBackup } from './ui/backup.js';
 import { checkView, pickDevice } from './ui/check.js';
 import { dialog, h, icon } from './ui/dom.js';
@@ -20,6 +21,8 @@ const backup = setUpBackup(car, () => {
   Object.values(views).forEach((v) => v.render());
 });
 const upkeep = upkeepView(car, () => backup.soon());
+
+const auto = setUpAuto(car);
 
 async function copyLog() {
   let copied = true;
@@ -74,9 +77,10 @@ document.querySelector('#settings').addEventListener('click', () => {
   const box = dialog('Settings',
     choice('Units', 'units', [['us', 'mph, °F'], ['metric', 'km/h, °C']]),
     choice('Appearance', 'theme', [['auto', 'Match phone'], ['light', 'Day'], ['dark', 'Night']]),
+    auto.section(),
     backup.section(),
     hasLog() && h('button', { class: 'button', type: 'button', onclick: copyLog }, 'Copy connection log'),
-    car.state === 'connected' && h('button', { class: 'button', type: 'button', onclick: () => { box.close(); car.disconnect(); } }, 'Disconnect'),
+    car.state === 'connected' && h('button', { class: 'button', type: 'button', onclick: () => { box.close(); auto.stop(); } }, 'Disconnect'),
     h('p', { class: 'hint' }, 'No account, no ads, no tracking. Your data leaves this phone only if you turn on backup.'));
 });
 

@@ -187,6 +187,57 @@ async function main() {
   await wait(3000);
   shell(`am start-foreground-service -n ${APP}/.KeepAliveService`);
   await until('the background service', () => /isForeground=true/.test(shell(`dumpsys activity services ${APP}`)), 15000);
+
+  // Automatic connection. The emulator has no stereo, so start where CarReceiver would.
+  assert.match(shell(`dumpsys package ${APP}`), /ACL_CONNECTED/);
+  const running = () => /isForeground=true/.test(shell(`dumpsys activity services ${APP}`));
+  const onScreen = () => new RegExp(`ResumedActivity.*${APP}`).test(shell('dumpsys activity activities'));
+  const service = (action) => shell(`am start-foreground-service -n ${APP}/.KeepAliveService -a ${action}`);
+  await again(`localStorage.setItem('obd-adapter', '11:22:33:44:55:66');
+    localStorage.setItem('obd-settings', JSON.stringify({ auto: { address: 'AA:BB:CC:DD:EE:FF', name: 'Stereo' } }))`);
+  await wait(3000); // storage reaches the disk
+  shell('input keyevent HOME');
+  shell(`am force-stop ${APP}`);
+  service('auto');
+  const hidden = await attach();
+  await until('the page without a screen', () => hidden(`!!document.querySelector('.welcome')`));
+  assert.ok(running() && !onScreen(), 'should run in the background only');
+  await hidden(`window.marker = 1; [...document.querySelectorAll('button')].find((b) => b.textContent === 'Try a demo car').click()`);
+  const first = await until('background samples', async () => await hidden(sampleCount) > 5 && hidden(sampleCount));
+  await wait(20000);
+  const later = await hidden(sampleCount);
+  assert.ok(later >= first + 10 && running(), `recording stalled without a screen: ${first} to ${later}`);
+  shell(`am start -W -n ${APP}/.MainActivity`);
+  await until('the same page on screen', () => hidden(`window.marker === 1 && innerWidth > 0 && document.querySelector('#status').textContent === 'Demo car'`));
+  await wait(1500);
+  shot('7-opened-from-background');
+  await hidden(click('Upkeep'));
+  await wait(1000);
+  await hidden(click('Done'));
+  await hidden(`document.querySelector('#done-date').showPicker()`);
+  await tap(/text="(cancel|clear)"/i); // Android's own date picker opened
+  note(`Recorded with no screen (${first} to ${later} samples), then opened on the same page`);
+
+  // Swiping the app away leaves an automatic connection alone. Disconnect ends it.
+  await hidden(`document.querySelector('dialog[open]') && document.querySelector('dialog[open]').close()`);
+  await hidden(`document.querySelector('#settings').click()`);
+  await hidden(click('Disconnect'));
+  await until('the service to stop', () => !running(), 40000);
+  service('auto');
+  await wait(2000);
+  const pid = shell(`pidof ${APP}`).trim();
+  shell('input keyevent APP_SWITCH');
+  await wait(3000);
+  shot('8-recents');
+  const [width, height] = shell('wm size').match(/(\d+)x(\d+)/).slice(1).map(Number);
+  shell(`input swipe ${width / 2} ${Math.round(height * 0.5)} ${width / 2} 50 200`);
+  await wait(3000);
+  assert.ok(!shell('dumpsys activity recents').includes(`cmp=${APP}/`), 'the app was not swiped away');
+  assert.ok(running() && shell(`pidof ${APP}`).trim() === pid, 'swiping away ended the connection');
+  service('stop');
+  await until('Disconnect to stop the service', () => !running(), 60000);
+  note('Survives being swiped away, and stops when told to');
+
   assert.ok(!/FATAL EXCEPTION/.test(shell('logcat -d -s AndroidRuntime:E')), 'the app crashed');
   note('All checks passed');
 }

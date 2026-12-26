@@ -109,7 +109,8 @@ export class Car extends EventTarget {
     this.emit('status');
   }
 
-  // kind: 'demo', 'choose' (always show the picker) or 'auto' (reuse the last adapter)
+  // kind: 'demo', 'choose' (always show the picker), 'auto' (reuse the last
+  // adapter, or ask) or 'known' (the last adapter, never ask)
   async connect(kind) {
     if (this.state !== 'idle') return;
     this.error = null;
@@ -118,7 +119,9 @@ export class Car extends EventTarget {
       if (kind === 'demo') transport = new DemoTransport();
       else {
         const Transport = native ? NativeTransport : SerialTransport;
-        transport = (kind === 'auto' && await Transport.remembered()) || await Transport.choose(this.pickDevice);
+        transport = kind !== 'choose' && await Transport.remembered();
+        if (!transport && kind === 'known') return;
+        if (!transport) transport = await Transport.choose(this.pickDevice);
       }
     } catch (err) {
       if (err instanceof ObdError) this.error = err.message;
@@ -127,6 +130,7 @@ export class Car extends EventTarget {
       return;
     }
 
+    if (this.state !== 'idle') return; // another connection got there first
     this.reset();
     resetLog();
     this.state = 'connecting';
@@ -140,7 +144,7 @@ export class Car extends EventTarget {
         return;
       }
       this.elm = new Elm327(transport);
-      transport.onClose = () => this.disconnect('Lost the connection to the adapter.');
+      transport.onClose = () => this.disconnect('Lost the connection to the adapter.', this.state === 'connected');
       await this.elm.init((step) => this.setStep(step));
       this.setStep('Reading the VIN');
       this.vin = await this.elm.readVin();
@@ -163,7 +167,7 @@ export class Car extends EventTarget {
     }
   }
 
-  async disconnect(error = null) {
+  async disconnect(error = null, dropped = false) {
     if (this.state === 'idle') return;
     const { transport, demo } = this;
     log(`Disconnected: ${error || 'by you'}`);
@@ -172,6 +176,7 @@ export class Car extends EventTarget {
     this.transport = null;
     this.error = error;
     this.emit('status');
+    if (dropped && !demo) this.emit('dropped');
     await saved;
     if (demo) store.useStore(false);
     this.emit('history');
@@ -220,7 +225,7 @@ export class Car extends EventTarget {
         } catch (err) {
           if (!live()) return;
           if (err.key === 'CLOSED' || this.elm.timeouts >= 3) {
-            this.disconnect('Lost the connection to the adapter.');
+            this.disconnect('Lost the connection to the adapter.', true);
             return;
           }
         }

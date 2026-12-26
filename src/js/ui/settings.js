@@ -8,6 +8,7 @@ const defaults = {
   theme: 'auto',
   gauges: DEFAULT_GAUGES,
   backup: null,
+  auto: null, // see ui/auto.js
 };
 
 function load() {

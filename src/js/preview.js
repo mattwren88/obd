@@ -33,6 +33,9 @@ window.DashlightNative = {
   write: (text) => car && car.write(text),
   close: () => { car = null; },
   bluetoothSettings: () => onlyInApp('On your phone, this opens Android’s Bluetooth settings.'),
+  setAuto() {},
+  autoHold() {},
+  autoDone() {},
   allowNotifications() {},
   setReminders() {},
   copy: (text) => navigator.clipboard.writeText(text).catch(() => {}),
@@ -49,7 +52,7 @@ async function start() {
   await useStore(false);
   await seedHistory();
   const { save } = await import('./ui/settings.js'); // after the fake bridge exists
-  save({ car: DEMO_VIN, backup: null });
+  save({ car: DEMO_VIN, backup: null, auto: null });
   await import('./main.js');
 }
 start();
