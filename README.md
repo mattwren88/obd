@@ -1,6 +1,6 @@
 # Dashlight
 
-Car diagnostics for Android: plain-English trouble codes, live gauges, and scan and trip history. No ads, no account; data stays on the phone.
+Car diagnostics for Android: plain-English trouble codes, a health summary, live gauges with a drive mode, trends across trips, and a repair log. No ads, no account; data stays on the phone.
 
 ## What you need
 
@@ -32,7 +32,8 @@ The APK lands in `android/app/build/outputs/apk/debug/`. Updates only install ov
 | --- | --- |
 | `src/js/obd/` | Adapter connection, ELM327 commands, reply parsing, demo car |
 | `src/js/data/codes.js` | Trouble code explanations |
-| `src/js/insights.js` | Observations drawn from live readings |
+| `src/js/health.js` | Health summary from live readings and codes |
+| `src/js/trips.js`, `src/js/repairs.js` | Trip statistics, trends, and whether repairs held |
 | `src/js/car.js` | Connection state, polling, trip recording |
 | `src/js/ui/` | Screens |
 | `src/js/native.js`, `android/` | The Android app: Bluetooth, background recording, files |

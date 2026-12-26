@@ -21,13 +21,23 @@ function load() {
 
 export const settings = load();
 
+// The paint colors that need light text and light status bar icons by day.
+const DARK_PAINTS = ['gray', 'black', 'red', 'green', 'blue'];
+let paint = null;
+
 export function applyTheme() {
   let { theme } = settings;
   if (native) {
     if (theme === 'auto') theme = native.isNight() ? 'dark' : 'light';
-    native.setNight(theme === 'dark');
+    native.setNight(theme === 'dark', theme === 'dark' || DARK_PAINTS.includes(paint));
   }
   document.documentElement.dataset.theme = theme;
+  document.documentElement.dataset.paint = paint || 'none';
+}
+
+export function setPaint(next) {
+  paint = next;
+  applyTheme();
 }
 
 onNative('night', applyTheme);

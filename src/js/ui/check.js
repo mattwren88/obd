@@ -1,9 +1,12 @@
 import { native } from '../native.js';
 import { serialSupported } from '../obd/serial.js';
 import { explain, URGENCY } from '../data/codes.js';
-import { allCodes } from '../car.js';
-import { insights } from '../insights.js';
+import { health } from '../health.js';
+import { repairStatus } from '../repairs.js';
+import { allCodes } from '../scans.js';
 import { dialog, h, icon } from './dom.js';
+import { logRepair } from './garage.js';
+import { details } from './live.js';
 import { day, format } from './units.js';
 
 const badge = (urgency, label = URGENCY[urgency].label) => h('span', { class: `badge ${urgency}` }, icon(urgency), label);
@@ -45,31 +48,49 @@ function freezeLine(freeze) {
   return parts.length ? [h('h4', {}, 'When it happened'), h('p', {}, `${parts.join(', ')}.`)] : [];
 }
 
-export function codeCard({ code, kind }, scan, open = false) {
+// The newest repair for a code, in words, with whether it held.
+function repairNote(car, code) {
+  const [repair] = car.repairs.filter((r) => r.code === code).sort((a, b) => b.t - a.t);
+  if (!repair) return null;
+  const { state } = repairStatus(repair, car.scans);
+  const did = `“${repair.text}” on ${day(repair.t)}`;
+  if (state === 'returned') return { came: true, text: `It came back after ${did}, so that wasn’t the whole fix.` };
+  return { text: `You logged ${did}. Clear the codes and drive for a few days to see if it held.` };
+}
+
+export function codeCard({ code, kind }, scan, car = null, open = false) {
   const info = explain(code);
   const since = scan.seen && scan.seen[code];
-  const isNew = scan.seen && !scan.firstScan && !since;
+  const repair = car && repairNote(car, code);
+  const isNew = scan.seen && !scan.firstScan && !since && !(repair && repair.came);
+  const answers = [['Can I drive?', info.drive], ['How hard is the fix?', info.effort], info.checks.length && ['Check first', info.checks[0]]];
   return h('details', { class: 'code', open },
     h('summary', {},
       h('span', { class: 'code-id' }, code),
       h('span', { class: 'code-title' }, info.title),
       h('span', { class: 'code-tags' }, badge(info.urgency),
         kind !== 'Active' && h('span', { class: 'tag' }, kind),
+        repair && repair.came && h('span', { class: 'tag' }, 'Came back after a repair'),
         isNew && h('span', { class: 'tag' }, 'New since last scan'),
         since && h('span', { class: 'tag' }, `Since ${day(since)}`))),
     h('div', { class: 'code-body' },
-      h('p', {}, info.meaning),
-      KINDS[kind] && h('p', {}, KINDS[kind]),
-      ...bullets('Check first', info.checks, 'ol'),
-      ...bullets('Likely causes', info.causes),
-      ...(scan.freeze && scan.freeze.code === code ? freezeLine(scan.freeze) : []),
-      h('a', { href: `https://www.google.com/search?q=${encodeURIComponent(`${code} trouble code`)}`, target: '_blank', rel: 'noopener noreferrer' }, `Search the web for ${code}`)));
+      repair && h('p', {}, repair.text),
+      h('dl', { class: 'answers' }, answers.filter(Boolean).map(([q, a]) => h('div', {}, h('dt', {}, q), h('dd', {}, a)))),
+      h('details', { class: 'more' },
+        h('summary', {}, 'Causes and details'),
+        h('p', {}, info.meaning),
+        KINDS[kind] && h('p', {}, KINDS[kind]),
+        ...bullets('Likely causes', info.causes),
+        ...bullets('Then check', info.checks.slice(1)),
+        ...(scan.freeze && scan.freeze.code === code ? freezeLine(scan.freeze) : []),
+        h('a', { href: `https://www.google.com/search?q=${encodeURIComponent(`${code} trouble code`)}`, target: '_blank', rel: 'noopener noreferrer' }, `Search the web for ${code}`)),
+      car && h('button', { class: 'button', type: 'button', onclick: () => logRepair(car, code) }, 'Log a repair')));
 }
 
-export function codeList(scan, openFirst = false) {
+export function codeList(scan, car = null, openFirst = false) {
   const codes = allCodes(scan)
     .sort((a, b) => URGENCY[explain(a.code).urgency].rank - URGENCY[explain(b.code).urgency].rank);
-  return h('div', { class: 'codes' }, codes.map((c, i) => codeCard(c, scan, openFirst && i === 0)));
+  return h('div', { class: 'codes' }, codes.map((c, i) => codeCard(c, scan, car, openFirst && i === 0)));
 }
 
 function verdict(scan) {
@@ -115,23 +136,24 @@ export function pickDevice(devices) {
   });
 }
 
-export function healthNotes(car) {
-  const notes = insights((key) => car.latest(key), format);
-  return notes.map((n) => h('div', { class: 'note' }, badge(n.urgency), h('h3', {}, n.title), h('p', {}, n.text)));
-}
-
 export function checkView(car) {
   const root = h('div');
-  const notes = h('section', { class: 'notes', 'aria-label': 'From the live readings' });
+  const systems = h('section', { class: 'systems', 'aria-label': 'Health summary' });
   let shown = '';
 
-  const updateNotes = () => {
+  const updateSystems = () => {
     if (car.state !== 'connected') return;
-    const next = healthNotes(car);
-    const text = next.map((n) => n.textContent).join();
+    const scan = car.lastScan;
+    const codes = scan && (scan.stored || allCodes(scan).length) ? allCodes(scan).map((c) => c.code) : null;
+    const next = health((key) => car.latest(key), format, codes);
+    const text = JSON.stringify(next);
     if (text === shown) return;
     shown = text;
-    notes.replaceChildren(...(next.length ? [h('h2', {}, 'From the live readings'), ...next] : []));
+    const focused = [...systems.children].indexOf(document.activeElement);
+    systems.replaceChildren(...next.map((x) => h('button', {
+      class: `system ${x.level}`, type: 'button', onclick: () => details(car, x.key, x.name, x.advice),
+    }, icon(x.level === 'unknown' ? 'wait' : x.level), h('span', { class: 'system-name' }, x.name), h('span', { class: 'system-status' }, x.status))));
+    if (focused >= 0) systems.children[focused].focus();
   };
 
   const render = () => {
@@ -144,19 +166,18 @@ export function checkView(car) {
       h('section', { class: `verdict ${car.scanning ? '' : level}`, role: 'status' },
         !car.scanning && scan && icon(level), h('div', {}, h('h1', {}, heading), !car.scanning && h('p', {}, text))),
       car.scanError && h('p', { class: 'alert', role: 'alert' }, icon('soon'), car.scanError),
-      scan && codeList(scan, true),
+      systems,
+      scan && codeList(scan, car, true),
       h('div', { class: 'actions' },
         h('button', { class: 'button primary', type: 'button', disabled: car.scanning, onclick: () => car.scan() }, 'Scan again'),
         scan && allCodes(scan).length > 0 && h('button', { class: 'button', type: 'button', disabled: car.scanning, onclick: () => confirmClear(car) }, 'Clear codes')),
-      notes,
-      car.vin && h('p', { class: 'hint' }, `VIN ${car.vin}`),
     ].filter(Boolean));
-    return updateNotes();
+    return updateSystems();
   };
 
   car.addEventListener('status', render);
   car.addEventListener('scan', render);
-  car.addEventListener('reading', updateNotes);
+  car.addEventListener('reading', updateSystems);
   render();
   return { root, render };
 }

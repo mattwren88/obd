@@ -82,6 +82,12 @@ async function main() {
   await page(click('Live'));
   await wait(12000);
   shot('3-live');
+  assert.equal(await page(`document.querySelector('.brand').textContent`), 'Accord');
+  await page(click('Drive mode'));
+  await wait(1500);
+  shot('3-drive');
+  shell('input keyevent BACK');
+  await until('Back to close drive mode', () => page(`!document.querySelector('dialog')`));
   const before = await until('trip samples', () => page(sampleCount));
 
   // Recording must carry on with the app hidden and the screen off.

@@ -1,6 +1,6 @@
 import { PIDS } from '../obd/pids.js';
 import { h, s } from './dom.js';
-import { format, number, toDisplay, unitFor } from './units.js';
+import { day, format, number, toDisplay, unitFor } from './units.js';
 
 const W = 340;
 const H = 150;
@@ -23,7 +23,9 @@ const clock = (ms) => {
 };
 
 // One sensor against time. points: [{ t, value }] in metric.
-export function lineChart(key, points) {
+// With `title`, each point is a whole trip: dots, and dates instead of a clock.
+export function lineChart(key, points, title = null) {
+  const when = (t) => (title ? day(t) : clock(t - t0));
   if (points.length < 2) return h('p', { class: 'hint' }, 'Not enough readings yet.');
   const t0 = points[0].t;
   const t1 = points[points.length - 1].t;
@@ -40,20 +42,21 @@ export function lineChart(key, points) {
 
   let path = '';
   shown.forEach((p, i) => {
-    const gap = i === 0 || p.t - shown[i - 1].t > 15000; // don't draw across missing data
+    const gap = i === 0 || (!title && p.t - shown[i - 1].t > 15000); // don't draw across missing data
     path += `${gap ? 'M' : 'L'}${x(p.t).toFixed(1)} ${y(p.y).toFixed(1)}`;
   });
 
   const text = (tx, ty, anchor, label) => s('text', { x: tx, y: ty, 'text-anchor': anchor }, label);
   const cursor = s('g', { class: 'cursor', visibility: 'hidden' },
     s('line', { y1: PAD.top, y2: H - PAD.bottom }), s('circle', { r: 5 }));
-  const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart', role: 'img', 'aria-label': `${PIDS[key].name} over ${clock(t1 - t0)}` },
+  const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart', role: 'img', 'aria-label': `${title || PIDS[key].name}, ${when(t0)} to ${when(t1)}` },
     ...ticks.map((v) => s('g', { class: 'grid' },
       s('line', { x1: PAD.left, x2: W - PAD.right, y1: y(v), y2: y(v) }),
       text(PAD.left - 6, y(v) + 4, 'end', v.toLocaleString()))),
-    text(PAD.left, H - 4, 'start', '0:00'),
-    text(W - PAD.right, H - 4, 'end', clock(t1 - t0)),
+    text(PAD.left, H - 4, 'start', when(t0)),
+    text(W - PAD.right, H - 4, 'end', when(t1)),
     s('path', { d: path, class: 'trace' }),
+    ...(title ? shown.map((p) => s('circle', { class: 'dot', cx: x(p.t), cy: y(p.y), r: 4 })) : []),
     cursor);
 
   const mean = points.reduce((sum, p) => sum + p.value, 0) / points.length;
@@ -67,7 +70,7 @@ export function lineChart(key, points) {
     cursor.setAttribute('visibility', 'visible');
     cursor.setAttribute('transform', `translate(${x(near.t)} 0)`);
     cursor.querySelector('circle').setAttribute('cy', y(near.y));
-    readout.textContent = `${format(key, near.value)} at ${clock(near.t - t0)}`;
+    readout.textContent = `${format(key, near.value)} ${title ? 'on' : 'at'} ${when(near.t)}`;
   };
   svg.addEventListener('pointerdown', move);
   svg.addEventListener('pointermove', move);
@@ -77,5 +80,23 @@ export function lineChart(key, points) {
   });
 
   return h('figure', { class: 'chart-block' },
-    h('figcaption', {}, h('strong', {}, `${PIDS[key].name}, ${unitFor(key)}`), readout), svg);
+    h('figcaption', {}, h('strong', {}, `${title || PIDS[key].name}, ${unitFor(key)}`), readout), svg);
+}
+
+// A bare trend line for gauge tiles: the last two minutes, scaled to the data
+// but never tighter than a twentieth of the gauge, so noise stays flat.
+export function sparkPath(key, series, width, height) {
+  const end = series.length ? series[series.length - 1].t : 0;
+  const recent = series.filter((p) => p.t >= end - 120000);
+  if (recent.length < 2) return '';
+  const window = Math.max(20000, end - recent[0].t); // fills the tile from early on
+  const { min, max } = PIDS[key];
+  const values = recent.map((p) => p.value);
+  const mid = (Math.min(...values) + Math.max(...values)) / 2;
+  const span = Math.max(Math.max(...values) - Math.min(...values), (max - min) / 20);
+  return recent.map((p, i) => {
+    const px = width - ((end - p.t) / window) * width;
+    const py = height / 2 - ((p.value - mid) / span) * (height - 4);
+    return `${i ? 'L' : 'M'}${px.toFixed(1)} ${py.toFixed(1)}`;
+  }).join('');
 }

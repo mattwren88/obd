@@ -1,6 +1,8 @@
 // Entry point for the review build only (scripts/preview.js).
 import 'fake-indexeddb/auto';
 import { DemoTransport } from './obd/demo.js';
+import { seedHistory } from './data/demo-history.js';
+import { useStore } from './store.js';
 import { dialog, h } from './ui/dom.js';
 
 const night = window.matchMedia('(prefers-color-scheme: dark)');
@@ -33,4 +35,10 @@ window.DashlightNative = {
   saveFile: (name) => onlyInApp(`On your phone, this saves ${name} wherever you choose.`),
 };
 
-import('./main.js');
+// Fill the pretend phone's storage before the app opens it.
+async function start() {
+  await useStore(false);
+  await seedHistory();
+  await import('./main.js');
+}
+start();

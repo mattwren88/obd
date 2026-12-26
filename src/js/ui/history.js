@@ -1,10 +1,13 @@
 import { PIDS, pidKey, VOLTAGE } from '../obd/pids.js';
-import { allCodes } from '../car.js';
+import { repairStatus } from '../repairs.js';
+import { allCodes } from '../scans.js';
+import { trendNote, trends } from '../trips.js';
 import { native } from '../native.js';
 import * as store from '../store.js';
 import { lineChart } from './chart.js';
 import { codeList } from './check.js';
 import { dialog, h, icon } from './dom.js';
+import { logRepair, repairText } from './garage.js';
 import { day, distance, duration, format, time, toDisplay, unitFor } from './units.js';
 
 const CHARTED = [0x0d, 0x0c, 0x05, VOLTAGE, 0x07, 0x09, 0x04];
@@ -40,25 +43,35 @@ export function historyView(car) {
 
   const back = () => h('button', { class: 'button quiet back', type: 'button', onclick: () => { detail = false; render(); } }, icon('back'), 'History');
 
+  const NAMES = { trips: 'trip', scans: 'scan', repairs: 'repair' };
+  const REMOVE = { trips: (id) => car.deleteTrip(id), scans: (id) => car.deleteScan(id), repairs: (id) => car.deleteRepair(id) };
   const remover = (kind, id) => h('button', {
     class: 'button',
     type: 'button',
     onclick: () => {
-      const box = dialog(`Delete this ${kind === 'trips' ? 'trip' : 'scan'}?`,
+      const box = dialog(`Delete this ${NAMES[kind]}?`,
         h('p', {}, 'It’s only stored on this phone, so it can’t be recovered.'),
         h('div', { class: 'actions' }, h('button', {
           class: 'button danger',
           type: 'button',
-          onclick: async () => { await (kind === 'trips' ? car.deleteTrip(id) : store.remove(kind, id)); box.close(); detail = false; render(); },
+          onclick: async () => { await REMOVE[kind](id); box.close(); detail = false; render(); },
         }, 'Delete')));
     },
   }, 'Delete');
 
-  const show = (...nodes) => { detail = true; request += 1; root.replaceChildren(...nodes); window.scrollTo(0, 0); };
+  const show = (...nodes) => { detail = true; request += 1; root.replaceChildren(...nodes.filter(Boolean)); window.scrollTo(0, 0); };
 
   const openScan = (scan) => show(back(),
     h('h1', {}, scanSummary(scan)), h('p', { class: 'hint' }, `Scanned ${day(scan.id)}, ${time(scan.id)}`),
     codeList(scan), h('div', { class: 'actions' }, remover('scans', scan.id)));
+
+  const openRepair = (repair, note) => show(back(),
+    h('h1', {}, repair.text), h('p', { class: 'hint' }, `Repaired ${day(repair.t)}`),
+    note && h('p', {}, `${note}.`), h('div', { class: 'actions' }, remover('repairs', repair.id)));
+
+  const openTrends = (list) => show(back(), h('h1', {}, 'Trends'),
+    h('p', { class: 'hint' }, 'One dot per trip, using warm-engine readings.'),
+    ...list.map(({ key, title, points }) => h('section', { class: 'trend' }, lineChart(key, points, title), h('p', {}, trendNote(key, points)))));
 
   const openTrip = async (trip) => {
     const samples = await store.samplesFor(trip.id);
@@ -84,11 +97,18 @@ export function historyView(car) {
     request += 1;
     const mine = request;
     let items;
+    let drift = [];
     try {
-      const [scans, trips] = await Promise.all([store.list('scans'), store.list('trips')]);
+      const [scans, trips, repairs] = await Promise.all(['scans', 'trips', 'repairs'].map(store.list));
+      const { vin } = car.state === 'connected' ? car : trips[trips.length - 1] || {};
+      drift = trends(trips.filter((trip) => trip.vin === vin));
       items = [
         ...scans.map((scan) => ({ t: scan.id, name: 'Scan', text: scanSummary(scan), open: () => openScan(scan) })),
         ...trips.map((trip) => ({ t: trip.start, name: 'Trip', text: `${distance(trip.stats.distance)}, ${duration(trip.end - trip.start)}`, open: () => openTrip(trip) })),
+        ...repairs.map((repair) => {
+          const note = repairText(repair, repairStatus(repair, scans.filter((x) => x.vin === repair.vin)));
+          return { t: repair.t, name: 'Repair', text: repair.text, note, open: () => openRepair(repair, note) };
+        }),
       ].sort((a, b) => b.t - a.t);
     } catch {
       items = null;
@@ -104,12 +124,15 @@ export function historyView(car) {
         h('p', {}, 'Every scan is saved here. Trips record themselves while you’re connected and the engine is running.')));
       return;
     }
+    const tools = h('div', { class: 'actions' },
+      drift.length > 0 && h('button', { class: 'button', type: 'button', onclick: () => openTrends(drift) }, 'See trends'),
+      car.state === 'connected' && h('button', { class: 'button', type: 'button', onclick: () => logRepair(car) }, 'Log a repair'));
     const days = new Map();
     items.forEach((item) => days.set(day(item.t), [...(days.get(day(item.t)) || []), item]));
-    root.replaceChildren(...head.filter(Boolean), ...[...days].map(([label, rows]) => h('section', { class: 'day' },
+    root.replaceChildren(...head.filter(Boolean), tools, ...[...days].map(([label, rows]) => h('section', { class: 'day' },
       h('h2', {}, label),
       rows.map((row) => h('button', { class: 'row', type: 'button', onclick: row.open },
-        h('span', { class: 'row-name' }, row.name), h('span', { class: 'row-text' }, row.text), h('span', { class: 'row-time' }, time(row.t)))))));
+        h('span', { class: 'row-name' }, row.name), h('span', { class: 'row-text' }, row.text, row.note && h('span', { class: 'row-note' }, row.note)), h('span', { class: 'row-time' }, time(row.t)))))));
   };
 
   car.addEventListener('history', render);

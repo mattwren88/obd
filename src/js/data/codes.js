@@ -134,11 +134,52 @@ function fallback(code) {
   };
 }
 
+const DRIVE = {
+  stop: 'No. Stop and check it first',
+  soon: 'Yes, gently. Get it looked at soon',
+  watch: 'Yes, as normal',
+};
+const MISFIRE = 'Only if the light isn’t flashing';
+const DRIVE_NOTES = {
+  P0087: 'Short trips only. It may stall',
+  P0217: 'No. Let the engine cool first',
+  P0335: 'Short trips only. It may stall',
+  P0340: 'Short trips only. It may stall',
+  P0455: 'Yes, unless you smell or see gas',
+  P0520: 'Not until you’ve checked the oil',
+  P0524: 'No. Switch the engine off',
+  P0562: 'Yes, but it may not restart',
+  P2135: 'Avoid highways. Power may drop suddenly',
+  U0100: 'Short trips only. It may cut out',
+};
+
+// How hard the most common fix usually is. Anything unlisted depends on the cause.
+const EFFORT_TEXT = {
+  easy: 'Often an easy DIY fix',
+  home: 'Doable at home with basic tools',
+  shop: 'Usually a job for a shop',
+  depends: 'Depends on the cause',
+};
+const EFFORT = {
+  easy: ['P0440', 'P0455', 'P0456', 'P0457', 'P0442', 'P0101', 'P0102'],
+  home: ['P0068', 'P0113', 'P0116', 'P0117', 'P0118', 'P0121', 'P0125', 'P0128', 'P0171', 'P0174', 'P0401', 'P0441', 'P0505', 'P0506', 'P0507', 'P0562', 'P2187'],
+  shop: ['P0016', 'P0087', 'P0217', 'P0234', 'P0299', 'P0325', 'P0420', 'P0430', 'P0524', 'P0563', 'P0606', 'P0700', 'P0715', 'P0730', 'P0741', 'U0100', 'U0101', 'U0121'],
+};
+
+function effort(code) {
+  if (/^P03(0[1-9]|1[0-2]|5[1-9]|6[0-2])$/.test(code) || code === 'P0300') return EFFORT_TEXT.home;
+  const level = Object.keys(EFFORT).find((key) => EFFORT[key].includes(code));
+  return EFFORT_TEXT[level || 'depends'];
+}
+
 export function explain(code) {
   const entry = CODES[code] || family(code);
-  if (!entry) return fallback(code);
+  if (!entry) {
+    return { ...fallback(code), drive: 'If it drives normally, yes. Take it easy', effort: EFFORT_TEXT.depends };
+  }
   const [title, urgency, meaning, causes, checks] = entry;
-  return { title, urgency, meaning, causes, checks, known: true };
+  const drive = /^P03(0\d|1[0-2])$/.test(code) ? MISFIRE : DRIVE_NOTES[code] || DRIVE[urgency];
+  return { title, urgency, meaning, causes, checks, drive, effort: effort(code), known: true };
 }
 
 export const URGENCY = {

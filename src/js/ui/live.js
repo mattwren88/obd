@@ -1,6 +1,8 @@
 import { PIDS, pidKey } from '../obd/pids.js';
-import { lineChart } from './chart.js';
-import { dialog, h } from './dom.js';
+import { lineChart, sparkPath } from './chart.js';
+import { dialog, h, s } from './dom.js';
+import { openDrive } from './drive.js';
+import { isWarming, outOfRange } from './range.js';
 import { save, settings } from './settings.js';
 import { format, number, unitFor } from './units.js';
 
@@ -11,7 +13,7 @@ function rangeText(key) {
   return normal ? `Usually ${number(key, normal[0])} to ${format(key, normal[1])} when warm and running.` : '';
 }
 
-function details(car, key) {
+export function details(car, key, title = PIDS[key].name, intro = '') {
   const def = PIDS[key];
   const chart = h('div');
   const draw = () => {
@@ -20,7 +22,7 @@ function details(car, key) {
   };
   draw();
   const timer = setInterval(draw, 2000);
-  dialog(def.name, h('p', {}, `${def.about} ${rangeText(key)}`), chart, h('p', { class: 'hint' }, 'Showing up to the last five minutes.'))
+  dialog(title, intro && h('p', {}, intro), h('p', {}, `${def.about} ${rangeText(key)}`), chart, h('p', { class: 'hint' }, 'Showing up to the last five minutes.'))
     .addEventListener('close', () => clearInterval(timer));
 }
 
@@ -35,11 +37,14 @@ function tile(car, key) {
     band.style.left = `${from}%`;
     band.style.width = `${position(def, def.normal[1]) - from}%`;
   }
+  const trace = s('path', { class: 'trace', 'vector-effect': 'non-scaling-stroke' });
+  const spark = s('svg', { class: 'spark', viewBox: '0 0 120 24', preserveAspectRatio: 'none', 'aria-hidden': 'true' }, trace);
+  let drawn = 0;
   const el = h('button', { class: 'tile', type: 'button', onclick: () => details(car, key) },
     h('span', { class: 'tile-name' }, def.name),
     h('span', { class: 'tile-reading' }, value, h('span', { class: 'tile-unit' }, unitFor(key))),
     h('span', { class: 'tape', 'aria-hidden': 'true' }, band, needle),
-    flag);
+    spark, flag);
 
   const update = () => {
     const now = car.latest(key);
@@ -51,12 +56,13 @@ function tile(car, key) {
       return;
     }
     needle.style.left = `${position(def, now)}%`;
-    const low = def.normal && now < def.normal[0];
-    const high = def.normal && now > def.normal[1];
-    // Cold fluids are expected after start-up, so say so rather than warn.
-    const warming = low && def.unit === 'temp';
-    flag.textContent = warming ? 'Warming up' : (low && 'Low') || (high && 'High') || '';
-    el.classList.toggle('out', Boolean((low && !warming) || high));
+    const range = outOfRange(key, now);
+    flag.textContent = isWarming(key, now) ? 'Warming up' : range;
+    el.classList.toggle('out', Boolean(range));
+    if (Date.now() - drawn > 1000) {
+      drawn = Date.now();
+      trace.setAttribute('d', sparkPath(key, car.readings.get(key), 120, 24));
+    }
   };
   update();
   return { el, update };
@@ -87,7 +93,8 @@ export function liveView(car) {
     }
     tiles = settings.gauges.filter((k) => car.keys.includes(k)).map((k) => tile(car, k));
     root.replaceChildren(
-      h('div', { class: 'view-head' }, h('h1', {}, 'Live gauges'), h('button', { class: 'button quiet', type: 'button', onclick: chooser }, 'Choose gauges')),
+      h('div', { class: 'view-head' }, h('h1', {}, 'Live'), h('button', { class: 'button quiet', type: 'button', onclick: chooser }, 'Choose gauges'),
+        h('button', { class: 'button primary', type: 'button', onclick: () => openDrive(car) }, 'Drive mode')),
       car.awake ? '' : h('p', { class: 'alert', role: 'status' }, 'The car has gone quiet. Turn the ignition on and the readings will return.'),
       tiles.length
         ? h('div', { class: 'tiles' }, tiles.map((t) => t.el))

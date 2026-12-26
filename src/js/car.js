@@ -1,9 +1,11 @@
 import { Elm327, ObdError } from './obd/elm327.js';
 import { PIDS, VOLTAGE } from './obd/pids.js';
 import { DemoTransport } from './obd/demo.js';
+import { seedHistory } from './data/demo-history.js';
 import { SerialTransport } from './obd/serial.js';
 import { native, NativeTransport } from './native.js';
 import { addSample, emptyStats } from './trips.js';
+import { firstSeen } from './scans.js';
 import * as store from './store.js';
 
 const FRESH = 10000;
@@ -34,6 +36,51 @@ export class Car extends EventTarget {
     this.scanning = false;
     this.awake = true;
     this.trip = null;
+    this.profile = null; // { id, name, paint }
+    this.scans = [];
+    this.repairs = [];
+  }
+
+  get id() {
+    return this.vin || 'unknown';
+  }
+
+  // Loads what's saved about this car. History still works if storage doesn't.
+  async loadSaved() {
+    try {
+      const [profile, scans, repairs] = await Promise.all([
+        store.get('cars', this.id), store.list('scans'), store.list('repairs')]);
+      this.profile = profile || null;
+      this.scans = scans.filter((s) => s.vin === this.vin);
+      this.repairs = repairs.filter((r) => r.vin === this.vin);
+    } catch {
+      this.storageError = true;
+    }
+  }
+
+  async saveProfile(changes) {
+    this.profile = { id: this.id, name: '', paint: null, ...this.profile, ...changes };
+    await store.put('cars', this.profile).catch(() => { this.storageError = true; });
+    this.emit('status');
+  }
+
+  async saveRepair(repair) {
+    await store.put('repairs', { id: Date.now(), vin: this.vin, ...repair });
+    await this.loadSaved();
+    this.emit('scan');
+    this.emit('history');
+  }
+
+  async deleteRepair(id) {
+    await store.remove('repairs', id);
+    await this.loadSaved();
+    this.emit('scan');
+  }
+
+  async deleteScan(id) {
+    await store.remove('scans', id);
+    await this.loadSaved();
+    this.emit('scan');
   }
 
   emit(type) {
@@ -82,7 +129,10 @@ export class Car extends EventTarget {
       if (this.transport !== transport) return; // dropped while connecting
       this.keys = [...this.elm.supported].filter((pid) => PIDS[pid]);
       this.keys.push(VOLTAGE);
-      store.useStore(this.demo);
+      store.useStore(this.demo).catch(() => {});
+      if (this.demo) await seedHistory().catch(() => {});
+      await this.loadSaved();
+      if (this.transport !== transport) return;
       this.state = 'connected';
       this.emit('status');
       this.emit('history');
@@ -232,9 +282,9 @@ export class Car extends EventTarget {
       const result = await this.elm.scan();
       if (this.transport !== transport) return;
       const scan = { id: Date.now(), vin: this.vin, ...result };
-      const earlier = (await store.list('scans').catch(() => [])).filter((s) => s.vin === this.vin);
-      this.lastScan = { ...scan, seen: firstSeen(scan, earlier), firstScan: !earlier.length };
-      await store.putScan(scan).catch(() => { this.storageError = true; });
+      this.lastScan = { ...scan, seen: firstSeen(scan, this.scans), firstScan: !this.scans.length };
+      this.scans.push(scan);
+      await store.put('scans', scan).catch(() => { this.storageError = true; });
     } catch (err) {
       if (this.transport !== transport) return;
       this.scanError = err instanceof ObdError ? err.message : 'The scan didn’t finish. Try again.';
@@ -264,27 +314,4 @@ export class Car extends EventTarget {
       this.emit('scan');
     }
   }
-}
-
-export function allCodes(scan) {
-  const kinds = [['stored', 'Active'], ['pending', 'Pending'], ['permanent', 'Permanent']];
-  const out = new Map();
-  kinds.forEach(([kind, label]) => (scan[kind] || []).forEach((code) => {
-    if (!out.has(code)) out.set(code, label);
-  }));
-  return [...out].map(([code, kind]) => ({ code, kind }));
-}
-
-// Walks back through scans to find when each current code first showed up without a break.
-export function firstSeen(scan, earlier) {
-  const newest = earlier.filter((s) => s.stored).sort((a, b) => b.id - a.id);
-  const seen = {};
-  allCodes(scan).forEach(({ code }) => {
-    seen[code] = null;
-    for (const old of newest) {
-      if (!allCodes(old).some((c) => c.code === code)) break;
-      seen[code] = old.id;
-    }
-  });
-  return seen;
 }

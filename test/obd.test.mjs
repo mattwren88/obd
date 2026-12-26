@@ -7,9 +7,10 @@ import { PIDS } from '../src/js/obd/pids.js';
 import { Elm327 } from '../src/js/obd/elm327.js';
 import { DemoTransport, frames } from '../src/js/obd/demo.js';
 import { CODES, explain, URGENCY } from '../src/js/data/codes.js';
-import { insights } from '../src/js/insights.js';
-import { addSample, emptyStats } from '../src/js/trips.js';
-import { firstSeen } from '../src/js/car.js';
+import { health, systemFor } from '../src/js/health.js';
+import { repairStatus } from '../src/js/repairs.js';
+import { addSample, emptyStats, trendNote, trends } from '../src/js/trips.js';
+import { firstSeen } from '../src/js/scans.js';
 
 const parse = (raw, protocol, cmd) => parseMessages(cleanLines(raw, cmd), protocol);
 
@@ -115,7 +116,7 @@ test('a late reply is not mistaken for the next answer', async () => {
 test('every explained code is complete', () => {
   Object.keys(CODES).forEach((code) => {
     const e = explain(code);
-    assert.ok(e.title && e.meaning && URGENCY[e.urgency] && e.causes.length && e.checks.length, code);
+    assert.ok(e.title && e.meaning && URGENCY[e.urgency] && e.causes.length && e.checks.length && e.drive && e.effort, code);
   });
   assert.match(explain('P0304').title, /cylinder 4/);
   assert.match(explain('P0141').title, /bank 1, sensor 2/);
@@ -124,12 +125,40 @@ test('every explained code is complete', () => {
   ['P0A80', 'B1ABC', 'U3000', 'P0149', 'P3400', 'C0035'].forEach((c) => assert.equal(explain(c).known, false));
 });
 
-test('insights flag real problems and stay quiet otherwise', () => {
-  const from = (values) => insights((k) => (values[k] === undefined ? null : values[k]), (k, v) => String(v));
-  assert.deepEqual(from({}), []);
-  assert.deepEqual(from({ 0x0c: 800, 0x05: 92, volts: 14.1, 0x07: 2 }), []);
-  assert.deepEqual(from({ 0x0c: 800, 0x05: 118, volts: 12.1, 0x07: 15 }).map((n) => n.urgency), ['stop', 'soon', 'soon']);
-  assert.equal(from({ 0x0c: 800, 0x07: -14, 0x09: 3 })[0].title, 'Running rich');
+const check = (values, codes = []) => health((k) => (values[k] === undefined ? null : values[k]), (k, v) => String(v), codes);
+const levels = (list) => list.map((x) => x.level);
+
+test('health summary is calm for a healthy car and honest when it knows nothing', () => {
+  assert.deepEqual(levels(check({ 0x0c: 800, 0x05: 92, volts: 14.1, 0x07: 2 })), ['ok', 'ok', 'ok', 'ok']);
+  assert.deepEqual(levels(check({}, null)), ['unknown', 'unknown', 'unknown', 'unknown']);
+  assert.equal(check({ 0x0c: 0, volts: 12.6 })[3].level, 'ok');
+});
+
+test('health summary flags live problems and stored codes', () => {
+  assert.deepEqual(levels(check({ 0x0c: 800, 0x05: 118, volts: 12.1, 0x07: 15 })), ['ok', 'soon', 'stop', 'soon']);
+  assert.equal(check({ 0x0c: 800, 0x07: -14, 0x09: 3 })[1].status, 'Running rich');
+  const [engine, fuel, cooling] = check({ 0x0c: 800, 0x05: 118, 0x07: 1 }, ['P0171', 'P0442', 'P0128']);
+  assert.deepEqual([engine.level, engine.status], ['watch', 'P0442']);
+  assert.deepEqual([fuel.level, fuel.status], ['soon', 'P0171']);
+  assert.equal(cooling.level, 'stop'); // a mild code never hides overheating
+  assert.deepEqual(['P0217', 'P0562', 'P0301', 'U0100'].map(systemFor), ['Cooling', 'Battery', 'Engine', 'Engine']);
+});
+
+test('tells whether a repair held', () => {
+  const repair = { t: 10, code: 'P0171' };
+  const scan = (id, stored) => ({ id, stored });
+  assert.equal(repairStatus(repair, [scan(5, []), scan(12, ['P0171']), scan(13, null)]).state, 'waiting');
+  assert.deepEqual(repairStatus(repair, [scan(12, ['P0171']), scan(14, []), scan(15, [])]), { state: 'holding', scans: 2 });
+  assert.deepEqual(repairStatus(repair, [scan(14, []), scan(16, ['P0171'])]), { state: 'returned', t: 16 });
+});
+
+test('trends use warm readings, skip old trips and spot drift', () => {
+  const trip = (start, trim, minutes = 10) => ({ start, end: start + minutes * 60000, stats: [{ t: 0, v: { 0x05: 20, 0x07: 90 } }, { t: 1, v: { 0x05: 90, 0x07: trim } }].reduce(addSample, emptyStats()) });
+  const old = { start: 0, end: 600000, stats: { maxCoolant: null } };
+  const [trim] = trends([trip(4, 9), old, trip(1, 1), trip(5, 50, 2), trip(2, 2), trip(3, 8)]);
+  assert.deepEqual(trim.points.map((p) => p.value), [1, 2, 8, 9]);
+  assert.match(trendNote(0x07, trim.points), /^Climbing/);
+  assert.equal(trendNote(0x07, trim.points.map((p) => ({ ...p, value: 2 }))), 'Steady.');
 });
 
 test('trip distance ignores gaps in the data', () => {

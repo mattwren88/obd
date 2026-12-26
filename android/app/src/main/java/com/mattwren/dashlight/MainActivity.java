@@ -81,10 +81,12 @@ public class MainActivity extends Activity {
 
     @SuppressWarnings("deprecation") // the replacements need Android 11
     private WindowInsets applyInsets(WindowInsets all) {
-        root.setPadding(all.getSystemWindowInsetLeft(), 0, all.getSystemWindowInsetRight(), 0);
         float density = getResources().getDisplayMetrics().density;
+        int bottom = all.getSystemWindowInsetBottom();
+        boolean keyboard = bottom > 120 * density; // taller than any navigation bar
+        root.setPadding(all.getSystemWindowInsetLeft(), 0, all.getSystemWindowInsetRight(), keyboard ? bottom : 0);
         insets = "{\"top\":" + all.getSystemWindowInsetTop() / density
-                + ",\"bottom\":" + all.getSystemWindowInsetBottom() / density + "}";
+                + ",\"bottom\":" + (keyboard ? 0 : bottom) / density + "}";
         emit("insets", insets);
         return all.consumeSystemWindowInsets();
     }
@@ -303,14 +305,15 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         @SuppressWarnings("deprecation")
-        public void setNight(boolean dark) {
+        public void setNight(boolean dark, boolean lightStatusIcons) {
             runOnUiThread(() -> {
                 int color = dark ? 0xff101917 : 0xffe8ede7;
                 root.setBackgroundColor(color);
                 web.setBackgroundColor(color);
                 getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE
                         | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                        | (dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR));
+                        | (lightStatusIcons ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR)
+                        | (dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR));
             });
         }
     }

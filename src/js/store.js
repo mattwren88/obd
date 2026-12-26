@@ -13,12 +13,14 @@ const done = (tx) => new Promise((resolve, reject) => {
 });
 
 export function useStore(demo) {
-  const request = indexedDB.open(demo ? 'obd-demo' : 'obd', 1);
+  const request = indexedDB.open(demo ? 'obd-demo' : 'obd', 2);
   request.onupgradeneeded = () => {
     const db = request.result;
-    db.createObjectStore('scans', { keyPath: 'id' });
-    db.createObjectStore('trips', { keyPath: 'id' });
-    db.createObjectStore('samples', { keyPath: ['trip', 't'] });
+    const add = (name, keyPath) => {
+      if (!db.objectStoreNames.contains(name)) db.createObjectStore(name, { keyPath });
+    };
+    ['scans', 'trips', 'cars', 'repairs'].forEach((name) => add(name, 'id'));
+    add('samples', ['trip', 't']);
   };
   current = wrap(request);
   return current;
@@ -41,9 +43,9 @@ export async function get(store, id) {
   return wrap(tx.objectStore(store).get(id));
 }
 
-export async function putScan(scan) {
-  const tx = await open('scans', 'readwrite');
-  tx.objectStore('scans').put(scan);
+export async function put(store, item) {
+  const tx = await open(store, 'readwrite');
+  tx.objectStore(store).put(item);
   return done(tx);
 }
 

@@ -1,14 +1,15 @@
 import { Car } from './car.js';
 import { native, onNative } from './native.js';
-import { useStore } from './store.js';
+import * as store from './store.js';
 import { checkView, pickDevice } from './ui/check.js';
 import { dialog, h, icon } from './ui/dom.js';
+import { carPicture, editCar } from './ui/garage.js';
 import { historyView } from './ui/history.js';
 import { liveView } from './ui/live.js';
-import { applyTheme, save, settings } from './ui/settings.js';
+import { applyTheme, save, setPaint, settings } from './ui/settings.js';
 
 applyTheme();
-useStore(false).catch(() => {});
+store.useStore(false).catch(() => {});
 
 const car = new Car(pickDevice);
 const views = { check: checkView(car), live: liveView(car), history: historyView(car) };
@@ -55,6 +56,31 @@ document.querySelector('#settings').addEventListener('click', () => {
     h('p', { class: 'hint' }, 'Everything stays on this phone. No account, no ads, no tracking.'));
 });
 
+// The header wears the car's name and paint. When idle it shows the last real car.
+const brand = document.querySelector('.brand');
+const brandName = h('span', {}, 'Dashlight');
+brand.append(carPicture(), brandName);
+brand.addEventListener('click', () => { if (car.state === 'connected') editCar(car); });
+let lastCar = null;
+if (settings.car) {
+  store.get('cars', settings.car).then((profile) => {
+    lastCar = profile;
+    if (car.state === 'idle') showCar();
+  }).catch(() => {});
+}
+function showCar() {
+  const connected = car.state === 'connected';
+  if (connected && !car.demo) {
+    lastCar = car.profile;
+    if (settings.car !== car.id) save({ car: car.id });
+  }
+  const profile = connected ? car.profile : lastCar;
+  brand.disabled = !connected;
+  brand.setAttribute('aria-label', connected ? 'Your car: edit name and paint' : 'Dashlight');
+  brandName.textContent = (profile && profile.name) || (connected ? 'Name this car' : 'Dashlight');
+  setPaint(profile ? profile.paint : null);
+}
+
 const status = document.querySelector('#status');
 function showStatus() {
   const text = { idle: 'Not connected', connecting: 'Connecting', connected: car.awake ? 'Connected' : 'Car is asleep' }[car.state];
@@ -78,9 +104,10 @@ async function keepAwake() {
   }
 }
 
-car.addEventListener('status', () => { showStatus(); keepAwake(); });
+car.addEventListener('status', () => { showStatus(); showCar(); keepAwake(); });
 document.addEventListener('visibilitychange', keepAwake);
 showStatus();
+showCar();
 select('check');
 
 if (native) {
