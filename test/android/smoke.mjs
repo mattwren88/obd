@@ -228,13 +228,12 @@ async function main() {
   service('auto');
   await wait(2000);
   const pid = shell(`pidof ${APP}`).trim();
-  shell('input keyevent APP_SWITCH');
+  // What the recent apps screen does when a card is swiped off.
+  const task = () => (shell('am stack list').match(new RegExp(`taskId=(\\d+): ${APP}/`)) || [])[1];
+  assert.ok(task(), shell('am stack list'));
+  shell(`am stack remove ${task()}`);
+  await until('the task to go', () => !task(), 10000);
   await wait(3000);
-  shot('8-recents');
-  const [width, height] = shell('wm size').match(/(\d+)x(\d+)/).slice(1).map(Number);
-  shell(`input swipe ${width / 2} ${Math.round(height * 0.5)} ${width / 2} 50 200`);
-  await wait(3000);
-  assert.ok(!shell('dumpsys activity recents').includes(`cmp=${APP}/`), 'the app was not swiped away');
   assert.ok(running() && shell(`pidof ${APP}`).trim() === pid, 'swiping away ended the connection');
   service('stop');
   await until('Disconnect to stop the service', () => !running(), 60000);
