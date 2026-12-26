@@ -163,15 +163,16 @@ async function main() {
   // A reminder must arrive with the app gone.
   shell(`pm grant ${APP} android.permission.POST_NOTIFICATIONS`);
   await page(`DashlightNative.setReminders(JSON.stringify([
-    { key: 'now', title: 'Smoke now', at: Date.now() - 1000 }, { key: 'later', title: 'Smoke later', at: Date.now() + 20000 }]))`);
+    { key: 'now', title: 'Smoke now', at: Date.now() - 1000 }, { key: 'later', title: 'Smoke later', at: Date.now() + 30000 }]))`);
   const posted = (title) => shell('dumpsys notification --noredact').includes(title);
   await until('a due reminder', () => posted('Smoke now'), 10000);
   assert.ok(!posted('Smoke later'), 'reminder came early');
   shell('input keyevent HOME');
   await wait(2000);
-  shell(`am kill ${APP}`);
-  await wait(1000);
-  assert.equal(shell(`pidof ${APP} || true`).trim(), '', 'the app was still running');
+  await until('the app to be gone', () => { // Android refuses until the app counts as idle
+    shell(`am kill ${APP}`);
+    return !shell(`pidof ${APP} || true`).trim();
+  }, 15000);
   await until('a reminder with the app closed', () => posted('Smoke later'), 120000);
   note('A reminder arrived with the app closed');
 
