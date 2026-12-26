@@ -70,6 +70,11 @@ async function main() {
   await wait(1000);
   shot('1-welcome');
 
+  // The demo car replies on 25 ms timers, which Android slows down when hidden.
+  // A real adapter's replies are pushed in, so deliver the demo's the same way.
+  await page(`(() => { const slow = window.setTimeout; window.setTimeout = (fn, ms, ...rest) => {
+    if (ms !== 25) return slow(fn, ms, ...rest);
+    const { port1, port2 } = new MessageChannel(); port1.onmessage = () => { port1.close(); fn(); }; port2.postMessage(0); return 0; }; })()`);
   await page(click('Try a demo car'));
   const codes = await until('demo codes', () => page(`(() => { const c = [...document.querySelectorAll('.code-id')].map((e) => e.textContent); return c.length && c; })()`));
   assert.deepEqual(codes, ['P0171', 'P0302', 'P0442']);
@@ -85,7 +90,7 @@ async function main() {
   await wait(45000);
   const after = await page(sampleCount);
   note(`Samples: ${before} before hiding, ${after} after 45 s with the screen off`);
-  assert.ok(after >= before + 20, 'recording stalled in the background');
+  assert.ok(after >= before + 30, 'recording stalled in the background');
   shell('input keyevent WAKEUP');
   shell('wm dismiss-keyguard');
   shell(`am start -W -n ${APP}/.MainActivity`);
