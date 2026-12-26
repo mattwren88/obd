@@ -317,6 +317,7 @@ class Engine {
                 active = on;
                 if (activity != null) activity.keepScreenOn(on);
                 if (on) main.removeCallbacks(finish);
+                else if (link == null && !waiting) finishSoon();
                 if (on && link != null) startKeepAlive();
             });
         }
