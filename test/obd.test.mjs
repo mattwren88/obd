@@ -9,6 +9,9 @@ import { DemoTransport, frames } from '../src/js/obd/demo.js';
 import { CODES, explain, URGENCY } from '../src/js/data/codes.js';
 import { health, systemFor } from '../src/js/health.js';
 import { repairStatus } from '../src/js/repairs.js';
+import { fingerprint, parseBackup } from '../src/js/backup.js';
+import { addMonths, dueState, notifications, odometer } from '../src/js/reminders.js';
+import { log, logReply, logText, resetLog } from '../src/js/log.js';
 import { addSample, emptyStats, trendNote, trends } from '../src/js/trips.js';
 import { firstSeen } from '../src/js/scans.js';
 
@@ -171,4 +174,49 @@ test('tracks when a code first appeared', () => {
   const scan = (id, stored) => ({ id, stored });
   const history = [scan(1, ['P0171']), scan(2, []), scan(3, ['P0171']), scan(4, null), scan(5, ['P0171'])];
   assert.deepEqual(firstSeen(scan(6, ['P0171', 'P0420']), history), { P0171: 3, P0420: null });
+});
+
+const at = (y, m, d) => new Date(y, m - 1, d, 9).getTime();
+
+test('reminders come due by distance or time, whichever is first', () => {
+  const oil = { id: 1, name: 'Oil', km: 8000, months: 6, lastKm: 100000, lastT: at(2026, 1, 31) };
+  assert.equal(addMonths(at(2026, 1, 31), 1), at(2026, 2, 28));
+  assert.equal(dueState(oil, 101000, at(2026, 2, 5)).state, 'ok');
+  assert.equal(dueState(oil, 107300, at(2026, 2, 5)).state, 'soon');
+  assert.equal(dueState(oil, 108000, at(2026, 2, 5)).state, 'due');
+  assert.equal(dueState(oil, 101000, at(2026, 7, 10)).state, 'soon');
+  assert.equal(dueState(oil, 101000, at(2026, 7, 31)).state, 'due');
+  assert.equal(dueState(oil, null, at(2026, 2, 5)).state, 'ok'); // time still counts without a reading
+  assert.equal(dueState({ ...oil, months: null }, null).state, 'unknown');
+});
+
+test('notifies on the due date, or now if the distance has run out', () => {
+  const oil = { id: 1, name: 'Oil', km: 8000, months: 6, lastKm: 100000, lastT: at(2026, 1, 15) };
+  const now = at(2026, 2, 5);
+  assert.deepEqual(notifications([oil], 101000, now), [{ key: `1-${oil.lastT}`, title: 'Oil is due', at: at(2026, 7, 15) }]);
+  assert.equal(notifications([oil], 109000, now)[0].at, now);
+  assert.deepEqual(notifications([{ ...oil, months: null }], 101000, now), []);
+});
+
+test('odometer adds only trips since the last reading', () => {
+  const trip = (start, distance) => ({ start, stats: { distance } });
+  assert.equal(odometer({ odometer: { km: 1000, t: 50 } }, [trip(10, 99), trip(50, 5), trip(60, 7)]), 1012);
+  assert.equal(odometer(null, []), null);
+});
+
+test('backup survives leftovers from a longer old file, and rejects anything incomplete', () => {
+  const empty = { app: 'dashlight', version: 1, scans: [], trips: [], cars: [], repairs: [], reminders: [], samples: [] };
+  const text = `${JSON.stringify(empty).slice(0, -1)},"end":"dashlight"}`;
+  assert.ok(parseBackup(text));
+  assert.ok(parseBackup(`${text}[1,2],"end":"dashlight"}`));
+  [text.slice(0, -3), '', '{}', text.replace('"scans":[],', ''), text.replace('"dashlight"', '"other"')].forEach((bad) => assert.equal(parseBackup(bad), null));
+  assert.notEqual(fingerprint('ab'), fingerprint('ba'));
+});
+
+test('connection log hides the VIN and keeps both ends', () => {
+  resetLog();
+  logReply('0902', '7E8 31 48');
+  for (let i = 0; i < 1000; i += 1) log(`line ${i}.`);
+  const text = logText();
+  assert.ok(!text.includes('31 48') && text.includes('line 0.') && text.includes('line 999.') && !text.includes('line 500.'));
 });

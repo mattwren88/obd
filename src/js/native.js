@@ -1,5 +1,6 @@
 // The bridge to the Android app (android/.../MainActivity.java). In a normal
 // browser `native` is null and the app falls back to web features.
+import { log } from './log.js';
 import { ObdError } from './obd/elm327.js';
 
 export const native = globalThis.DashlightNative || null;
@@ -7,6 +8,8 @@ export const native = globalThis.DashlightNative || null;
 const bus = new EventTarget();
 globalThis.onNative = (type, detail) => bus.dispatchEvent(new CustomEvent(type, { detail }));
 export const onNative = (type, fn) => bus.addEventListener(type, (e) => fn(e.detail));
+
+onNative('note', log);
 
 const KEY = 'obd-adapter';
 // Remembering the adapter is a convenience, so storage failing is fine.

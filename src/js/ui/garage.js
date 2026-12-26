@@ -1,6 +1,6 @@
 // The car's name, paint color and repair log.
 import { dialog, h, s } from './dom.js';
-import { day } from './units.js';
+import { day, isoDay, parseDay } from './units.js';
 
 export const PAINTS = {
   white: 'White', silver: 'Silver', gray: 'Gray', black: 'Black', red: 'Red', orange: 'Orange', yellow: 'Yellow', green: 'Green', blue: 'Blue',
@@ -34,8 +34,6 @@ export function editCar(car) {
   const box = dialog('Your car', form, car.vin && h('p', { class: 'hint' }, `VIN ${car.vin}`));
 }
 
-const isoDay = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-
 export function logRepair(car, code = '') {
   const today = isoDay(new Date());
   const text = h('input', { id: 'repair-text', type: 'text', required: true, maxlength: 80, autocomplete: 'off', placeholder: 'e.g. Replaced air flow sensor' });
@@ -46,8 +44,7 @@ export function logRepair(car, code = '') {
     class: 'form',
     onsubmit: async (e) => {
       e.preventDefault();
-      const [y, m, d] = date.value.split('-').map(Number);
-      const t = date.value === today ? Date.now() : new Date(y, m - 1, d, 12).getTime();
+      const t = parseDay(date.value);
       try {
         await car.saveRepair({ t, text: text.value.trim(), code: codeField.value.toUpperCase() || null });
         box.close();

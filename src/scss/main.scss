@@ -606,3 +606,60 @@ legend { padding: 0; margin-bottom: 0.5rem; font-weight: 600; }
   .drive-value { font-size: 5rem; line-height: 0.9; .main & { font-size: 11rem; } }
   .drive-alerts { grid-auto-flow: column; grid-auto-columns: 1fr; }
 }
+
+// Upkeep
+.odometer {
+  display: grid;
+  gap: 0.125rem;
+  width: 100%;
+  margin-top: 0.75rem;
+  padding: 0.75rem 1rem;
+  text-align: left;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+}
+.odometer-value { font: 500 2rem/1.2 "Barlow Semi Condensed", sans-serif; }
+.empty-note { margin-top: 1rem; max-width: 36rem; }
+
+.job {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.75rem 0;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.job-text {
+  flex: 1;
+  display: grid;
+  min-height: 3rem;
+  align-content: center;
+  padding: 0;
+  text-align: left;
+  line-height: 1.35;
+  background: none;
+  border: 0;
+
+  span { color: var(--soft); }
+}
+.upkeep-banner:not(:empty) { margin-top: 0.75rem; max-width: 64rem; }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; align-items: end; }
+.pair input { width: 100%; margin-top: 0.5rem; }
+
+.form input:not([type="radio"]) {
+  min-height: 3rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--soft);
+  border-radius: 0.5rem;
+  background: var(--ground);
+  font-size: 1rem;
+}
+.setting .actions { margin-top: 0.75rem; }
+pre { max-height: 50dvh; margin: 0; overflow: auto; font-size: 0.8125rem; }
+
+.choice { grid-template-columns: 1fr; }

@@ -39,6 +39,20 @@ export function distance(km) {
   return `${value.toFixed(1)} ${settings.units === 'us' ? 'mi' : 'km'}`;
 }
 
+export const distanceUnit = () => (settings.units === 'us' ? 'miles' : 'km');
+export const fromKm = (km) => (settings.units === 'us' ? km / 1.609344 : km);
+export const toKm = (shown) => (settings.units === 'us' ? shown * 1.609344 : shown);
+export const wholeDistance = (km) => `${Math.round(fromKm(km)).toLocaleString()} ${settings.units === 'us' ? 'mi' : 'km'}`;
+
+// Date inputs use local calendar days. Today keeps the current time, so it sorts after earlier scans.
+export const isoDay = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+export function parseDay(text) {
+  const now = new Date();
+  if (text === isoDay(now)) return now.getTime();
+  const [y, m, d] = text.split('-').map(Number);
+  return new Date(y, m - 1, d, 12).getTime();
+}
+
 export function duration(ms) {
   const minutes = Math.round(ms / 60000);
   if (minutes < 1) return `${Math.round(ms / 1000)} sec`;

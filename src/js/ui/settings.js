@@ -7,6 +7,7 @@ const defaults = {
   units: ['US', 'LR', 'MM'].includes(region) ? 'us' : 'metric',
   theme: 'auto',
   gauges: DEFAULT_GAUGES,
+  backup: null,
 };
 
 function load() {

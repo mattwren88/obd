@@ -1,19 +1,41 @@
 import { Car } from './car.js';
+import { hasLog, logText } from './log.js';
 import { native, onNative } from './native.js';
 import * as store from './store.js';
+import { setUpBackup } from './ui/backup.js';
 import { checkView, pickDevice } from './ui/check.js';
 import { dialog, h, icon } from './ui/dom.js';
 import { carPicture, editCar } from './ui/garage.js';
 import { historyView } from './ui/history.js';
 import { liveView } from './ui/live.js';
+import { upkeepView } from './ui/upkeep.js';
 import { applyTheme, save, setPaint, settings } from './ui/settings.js';
 
 applyTheme();
 store.useStore(false).catch(() => {});
 
 const car = new Car(pickDevice);
-const views = { check: checkView(car), live: liveView(car), history: historyView(car) };
-const labels = { check: 'Check', live: 'Live', history: 'History' };
+const backup = setUpBackup(car, () => {
+  loadLastCar();
+  Object.values(views).forEach((v) => v.render());
+});
+const upkeep = upkeepView(car, () => backup.soon());
+
+async function copyLog() {
+  let copied = true;
+  try {
+    if (native) native.copy(logText());
+    else await navigator.clipboard.writeText(logText());
+  } catch {
+    copied = false;
+  }
+  dialog(copied ? 'Log copied' : 'Connection log',
+    h('p', {}, copied ? 'Paste it wherever you’re asking for help. Your VIN is left out.' : 'Copying is blocked here, but you can select the text.'),
+    !copied && h('pre', {}, logText()));
+}
+
+const views = { check: checkView(car, upkeep.banner, copyLog), live: liveView(car), history: historyView(car), upkeep };
+const labels = { check: 'Check', live: 'Live', history: 'History', upkeep: 'Upkeep' };
 const panels = {};
 const tabs = {};
 
@@ -52,8 +74,10 @@ document.querySelector('#settings').addEventListener('click', () => {
   const box = dialog('Settings',
     choice('Units', 'units', [['us', 'mph, °F'], ['metric', 'km/h, °C']]),
     choice('Appearance', 'theme', [['auto', 'Match phone'], ['light', 'Day'], ['dark', 'Night']]),
+    backup.section(),
+    hasLog() && h('button', { class: 'button', type: 'button', onclick: copyLog }, 'Copy connection log'),
     car.state === 'connected' && h('button', { class: 'button', type: 'button', onclick: () => { box.close(); car.disconnect(); } }, 'Disconnect'),
-    h('p', { class: 'hint' }, 'Everything stays on this phone. No account, no ads, no tracking.'));
+    h('p', { class: 'hint' }, 'No account, no ads, no tracking. Your data leaves this phone only if you turn on backup.'));
 });
 
 // The header wears the car's name and paint. When idle it shows the last real car.
@@ -62,12 +86,14 @@ const brandName = h('span', {}, 'Dashlight');
 brand.append(carPicture(), brandName);
 brand.addEventListener('click', () => { if (car.state === 'connected') editCar(car); });
 let lastCar = null;
-if (settings.car) {
+function loadLastCar() {
+  if (!settings.car) return;
   store.get('cars', settings.car).then((profile) => {
     lastCar = profile;
     if (car.state === 'idle') showCar();
   }).catch(() => {});
 }
+loadLastCar();
 function showCar() {
   const connected = car.state === 'connected';
   if (connected && !car.demo) {
@@ -104,7 +130,9 @@ async function keepAwake() {
   }
 }
 
-car.addEventListener('status', () => { showStatus(); showCar(); keepAwake(); });
+car.addEventListener('upkeep', () => select('upkeep'));
+['history', 'saved'].forEach((type) => car.addEventListener(type, () => backup.soon()));
+car.addEventListener('status', () => { if (car.state === 'idle') backup.resume(); showStatus(); showCar(); keepAwake(); });
 document.addEventListener('visibilitychange', keepAwake);
 showStatus();
 showCar();

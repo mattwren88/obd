@@ -1,6 +1,6 @@
 # Dashlight
 
-Car diagnostics for Android: plain-English trouble codes, a health summary, live gauges with a drive mode, trends across trips, and a repair log. No ads, no account; data stays on the phone.
+Car diagnostics for Android: plain-English trouble codes, a health summary, live gauges with a drive mode, trends across trips, a repair log, maintenance reminders, and automatic backup to Google Drive. No ads, no account; data stays on the phone.
 
 ## What you need
 

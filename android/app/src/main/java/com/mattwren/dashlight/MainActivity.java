@@ -7,6 +7,8 @@ import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothManager;
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
@@ -45,6 +47,9 @@ public class MainActivity extends Activity {
     private static final int REQUEST_PERMISSION = 1;
     private static final int REQUEST_ENABLE = 2;
     private static final int REQUEST_SAVE = 3;
+    private static final int REQUEST_BACKUP_PLACE = 4;
+    private static final int REQUEST_BACKUP_OPEN = 5;
+    private static final int REQUEST_NOTIFY = 6;
     private static final Map<String, String> TYPES = Map.of(
             "html", "text/html", "js", "text/javascript", "css", "text/css",
             "svg", "image/svg+xml", "png", "image/png", "woff2", "font/woff2",
@@ -53,6 +58,7 @@ public class MainActivity extends Activity {
     private WebView web;
     private FrameLayout root;
     private BluetoothLink link;
+    private Backup backup;
     private String pendingFile;
     private volatile boolean night;
     private volatile String insets = "{\"top\":0,\"bottom\":0}";
@@ -61,6 +67,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         night = isNight(getResources().getConfiguration());
+        backup = new Backup(this, this::emit);
         web = new WebView(this);
         web.setBackgroundColor(getColor(R.color.ground));
         WebSettings settings = web.getSettings();
@@ -189,6 +196,10 @@ public class MainActivity extends Activity {
         super.onActivityResult(request, result, data);
         if (request == REQUEST_ENABLE) {
             sendDevices(result == RESULT_OK ? "ok" : "off");
+        } else if (request == REQUEST_BACKUP_PLACE && result == RESULT_OK && data != null) {
+            backup.use(data.getData());
+        } else if (request == REQUEST_BACKUP_OPEN && result == RESULT_OK && data != null) {
+            backup.read(data.getData());
         } else if (request == REQUEST_SAVE) {
             String text = pendingFile;
             pendingFile = null;
@@ -223,6 +234,11 @@ public class MainActivity extends Activity {
             @Override
             public void onOpen() {
                 emit("open", String.valueOf(id));
+            }
+
+            @Override
+            public void onNote(String text) {
+                emit("note", JSONObject.quote(text));
             }
 
             @Override
@@ -284,6 +300,60 @@ public class MainActivity extends Activity {
                     }
                 }
             });
+        }
+
+        @JavascriptInterface
+        public void copy(String text) {
+            runOnUiThread(() -> getSystemService(ClipboardManager.class)
+                    .setPrimaryClip(ClipData.newPlainText("Dashlight log", text)));
+        }
+
+        @JavascriptInterface
+        public void allowNotifications() {
+            runOnUiThread(() -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                        && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, REQUEST_NOTIFY);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void setReminders(String json) {
+            runOnUiThread(() -> ReminderReceiver.update(MainActivity.this, json));
+        }
+
+        @JavascriptInterface
+        @SuppressWarnings("deprecation")
+        public void chooseBackup(String name) {
+            runOnUiThread(() -> startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("application/json")
+                    .putExtra(Intent.EXTRA_TITLE, name), REQUEST_BACKUP_PLACE));
+        }
+
+        @JavascriptInterface
+        @SuppressWarnings("deprecation")
+        public void openBackup() {
+            // Any type: cloud apps don't all label the file as JSON.
+            runOnUiThread(() -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("*/*"), REQUEST_BACKUP_OPEN));
+        }
+
+        @JavascriptInterface
+        public void writeBackup(String text) {
+            backup.write(text);
+        }
+
+        @JavascriptInterface
+        public void adoptBackup() {
+            runOnUiThread(() -> backup.adopt());
+        }
+
+        @JavascriptInterface
+        public void stopBackup() {
+            runOnUiThread(() -> backup.stop());
         }
 
         @JavascriptInterface

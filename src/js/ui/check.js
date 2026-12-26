@@ -1,3 +1,4 @@
+import { hasLog } from '../log.js';
 import { native } from '../native.js';
 import { serialSupported } from '../obd/serial.js';
 import { explain, URGENCY } from '../data/codes.js';
@@ -16,7 +17,7 @@ const KINDS = {
   Permanent: 'Permanent: this can’t be cleared by a scanner. The car removes it once it has checked the repair itself.',
 };
 
-function welcome(car) {
+function welcome(car, copyLog) {
   const supported = native || serialSupported();
   return h('section', { class: 'welcome' },
     h('h1', {}, 'Find out what your car is trying to tell you'),
@@ -30,6 +31,7 @@ function welcome(car) {
     h('div', { class: 'actions' },
       supported && h('button', { class: 'button primary', type: 'button', onclick: () => car.connect('auto') }, 'Connect to my car'),
       supported && car.error && h('button', { class: 'button', type: 'button', onclick: () => car.connect('choose') }, 'Choose another adapter'),
+      car.error && hasLog() && h('button', { class: 'button', type: 'button', onclick: copyLog }, 'Copy connection log'),
       h('button', { class: 'button', type: 'button', onclick: () => car.connect('demo') }, 'Try a demo car')));
 }
 
@@ -136,7 +138,7 @@ export function pickDevice(devices) {
   });
 }
 
-export function checkView(car) {
+export function checkView(car, banner, copyLog) {
   const root = h('div');
   const systems = h('section', { class: 'systems', 'aria-label': 'Health summary' });
   let shown = '';
@@ -157,7 +159,7 @@ export function checkView(car) {
   };
 
   const render = () => {
-    if (car.state === 'idle') return root.replaceChildren(welcome(car));
+    if (car.state === 'idle') return root.replaceChildren(welcome(car, copyLog), banner);
     if (car.state === 'connecting') return root.replaceChildren(connecting(car));
     const scan = car.lastScan;
     const [level, title, text] = scan ? verdict(scan) : ['watch', 'Reading trouble codes…', ''];
@@ -167,6 +169,7 @@ export function checkView(car) {
         !car.scanning && scan && icon(level), h('div', {}, h('h1', {}, heading), !car.scanning && h('p', {}, text))),
       car.scanError && h('p', { class: 'alert', role: 'alert' }, icon('soon'), car.scanError),
       systems,
+      banner,
       scan && codeList(scan, car, true),
       h('div', { class: 'actions' },
         h('button', { class: 'button primary', type: 'button', disabled: car.scanning, onclick: () => car.scan() }, 'Scan again'),

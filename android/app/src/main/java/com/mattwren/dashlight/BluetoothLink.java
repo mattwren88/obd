@@ -18,6 +18,9 @@ class BluetoothLink {
     interface Listener {
         void onOpen();
 
+        /** A line for the connection log. */
+        void onNote(String text);
+
         void onData(String text);
 
         /** Called once, unless close() was called first. */
@@ -47,15 +50,18 @@ class BluetoothLink {
             () -> device.createInsecureRfcommSocketToServiceRecord(SERIAL_PORT),
             () -> (BluetoothSocket) device.getClass().getMethod("createRfcommSocket", int.class).invoke(device, 1),
         };
+        String[] names = {"standard", "insecure", "channel 1"};
         boolean connected = false;
-        for (SocketMaker route : routes) {
+        for (int i = 0; i < routes.length; i++) {
             if (closed) return;
             try {
-                socket = route.make();
+                socket = routes[i].make();
                 socket.connect();
                 connected = true;
+                listener.onNote("Bluetooth: connected, " + names[i]);
                 break;
             } catch (Exception e) {
+                if (!closed) listener.onNote("Bluetooth: " + names[i] + " failed: " + e);
                 closeSocket();
             }
         }
@@ -79,7 +85,7 @@ class BluetoothLink {
                 listener.onData(new String(buffer, 0, count, StandardCharsets.ISO_8859_1));
             }
         } catch (IOException e) {
-            // link dropped
+            if (!closed) listener.onNote("Bluetooth: link dropped: " + e);
         }
     }
 

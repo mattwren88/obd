@@ -132,6 +132,57 @@ async function main() {
   note(`Connect without an adapter: ${reply}`);
   shot('5-connect');
 
+  // Backup through Android's own file picker, into Downloads.
+  await page(`window.seen = []; for (const t of ['backupPlace', 'backupDone', 'backupRead']) {
+    const real = window.onNative; window.onNative = (type, d) => { if (type === t) seen.push([type, d]); real(type, d); }; }`);
+  const seen = (type) => page(`(seen.filter((s) => s[0] === ${JSON.stringify(type)}).pop() || [])[1]`);
+  const tap = (pattern) => until(`a ${pattern} button`, () => {
+    shell('uiautomator dump /sdcard/ui.xml');
+    const node = shell('cat /sdcard/ui.xml').split('<node ').find((n) => pattern.test(n) && /enabled="true"/.test(n));
+    if (!node) return false;
+    const [x1, y1, x2, y2] = node.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/).slice(1).map(Number);
+    shell(`input tap ${(x1 + x2) / 2} ${(y1 + y2) / 2}`);
+    return true;
+  }, 60000);
+  await page(`DashlightNative.chooseBackup('smoke.json')`);
+  await wait(4000);
+  shot('6-picker');
+  await tap(/text="save"/i);
+  const place = await until('a backup place', () => seen('backupPlace'));
+  assert.ok(place.place, JSON.stringify(place));
+  await until('the automatic first backup', () => seen('backupDone'));
+  const file = shell('find /sdcard -name smoke.json').trim();
+  assert.match(shell(`cat "${file}"`), /"end":"dashlight"}$/);
+  // A shorter backup must fully replace a longer one, also after a restart.
+  await page(`DashlightNative.writeBackup('x'.repeat(5000))`);
+  await until('a long file', () => shell(`cat "${file}"`).length === 5000);
+  await page(`DashlightNative.writeBackup('short')`);
+  await until('a short file', () => shell(`cat "${file}"`) === 'short');
+  note(`Backup saved through the file picker to ${place.place}: ${file}`);
+
+  // A reminder must arrive with the app gone.
+  shell(`pm grant ${APP} android.permission.POST_NOTIFICATIONS`);
+  await page(`DashlightNative.setReminders(JSON.stringify([
+    { key: 'now', title: 'Smoke now', at: Date.now() - 1000 }, { key: 'later', title: 'Smoke later', at: Date.now() + 20000 }]))`);
+  const posted = (title) => shell('dumpsys notification --noredact').includes(title);
+  await until('a due reminder', () => posted('Smoke now'), 10000);
+  assert.ok(!posted('Smoke later'), 'reminder came early');
+  shell('input keyevent HOME');
+  await wait(2000);
+  shell(`am kill ${APP}`);
+  await wait(1000);
+  assert.equal(shell(`pidof ${APP} || true`).trim(), '', 'the app was still running');
+  await until('a reminder with the app closed', () => posted('Smoke later'), 120000);
+  note('A reminder arrived with the app closed');
+
+  // The chosen file still works in a new process.
+  shell(`am start -W -n ${APP}/.MainActivity`);
+  const again = await attach();
+  await until('the app to restart', () => again(`!!document.querySelector('.welcome')`));
+  await again(`DashlightNative.writeBackup('second run')`);
+  await until('a backup after restarting', () => shell(`cat "${file}"`) === 'second run');
+  note('Backup still works after restarting the app');
+
   adb('root');
   await wait(3000);
   shell(`am start-foreground-service -n ${APP}/.KeepAliveService`);

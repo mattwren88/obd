@@ -3,6 +3,7 @@ import { PIDS, VOLTAGE } from './obd/pids.js';
 import { DemoTransport } from './obd/demo.js';
 import { seedHistory } from './data/demo-history.js';
 import { SerialTransport } from './obd/serial.js';
+import { log, resetLog } from './log.js';
 import { native, NativeTransport } from './native.js';
 import { addSample, emptyStats } from './trips.js';
 import { firstSeen } from './scans.js';
@@ -58,10 +59,25 @@ export class Car extends EventTarget {
     }
   }
 
+  // Reminders can be set up before the first connection, when there's no VIN
+  // yet. Hand them to the first car that connects.
+  async adoptUnknown() {
+    if (!this.vin) return;
+    const [scans, reminders, profile, mine] = await Promise.all([
+      store.list('scans'), store.list('reminders'), store.get('cars', 'unknown'), store.get('cars', this.id)]);
+    if (scans.some((s) => s.vin === null)) return; // they belong to a car that doesn't share its VIN
+    const waiting = reminders.filter((r) => r.car === 'unknown');
+    await Promise.all(waiting.map((r) => store.put('reminders', { ...r, car: this.id })));
+    if (!profile) return;
+    if (!mine) await store.put('cars', { ...profile, id: this.id });
+    await store.remove('cars', 'unknown');
+  }
+
   async saveProfile(changes) {
     this.profile = { id: this.id, name: '', paint: null, ...this.profile, ...changes };
     await store.put('cars', this.profile).catch(() => { this.storageError = true; });
     this.emit('status');
+    this.emit('saved');
   }
 
   async saveRepair(repair) {
@@ -88,6 +104,7 @@ export class Car extends EventTarget {
   }
 
   setStep(step) {
+    log(`Step: ${step}`);
     this.step = step;
     this.emit('status');
   }
@@ -111,6 +128,7 @@ export class Car extends EventTarget {
     }
 
     this.reset();
+    resetLog();
     this.state = 'connecting';
     this.demo = kind === 'demo';
     this.transport = transport;
@@ -131,6 +149,7 @@ export class Car extends EventTarget {
       this.keys.push(VOLTAGE);
       store.useStore(this.demo).catch(() => {});
       if (this.demo) await seedHistory().catch(() => {});
+      else await this.adoptUnknown().catch(() => {});
       await this.loadSaved();
       if (this.transport !== transport) return;
       this.state = 'connected';
@@ -147,6 +166,7 @@ export class Car extends EventTarget {
   async disconnect(error = null) {
     if (this.state === 'idle') return;
     const { transport, demo } = this;
+    log(`Disconnected: ${error || 'by you'}`);
     const saved = this.endTrip();
     this.reset();
     this.transport = null;

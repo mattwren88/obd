@@ -66,7 +66,7 @@ export function historyView(car) {
     codeList(scan), h('div', { class: 'actions' }, remover('scans', scan.id)));
 
   const openRepair = (repair, note) => show(back(),
-    h('h1', {}, repair.text), h('p', { class: 'hint' }, `Repaired ${day(repair.t)}`),
+    h('h1', {}, repair.text), h('p', { class: 'hint' }, `Done ${day(repair.t)}`),
     note && h('p', {}, `${note}.`), h('div', { class: 'actions' }, remover('repairs', repair.id)));
 
   const openTrends = (list) => show(back(), h('h1', {}, 'Trends'),
@@ -107,7 +107,7 @@ export function historyView(car) {
         ...trips.map((trip) => ({ t: trip.start, name: 'Trip', text: `${distance(trip.stats.distance)}, ${duration(trip.end - trip.start)}`, open: () => openTrip(trip) })),
         ...repairs.map((repair) => {
           const note = repairText(repair, repairStatus(repair, scans.filter((x) => x.vin === repair.vin)));
-          return { t: repair.t, name: 'Repair', text: repair.text, note, open: () => openRepair(repair, note) };
+          return { t: repair.t, name: repair.service ? 'Service' : 'Repair', text: repair.text, note, open: () => openRepair(repair, note) };
         }),
       ].sort((a, b) => b.t - a.t);
     } catch {

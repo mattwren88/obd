@@ -2,6 +2,7 @@ import {
   cleanLines, dtcsFrom, findError, parseMessages, supportedFrom, vinFrom,
 } from './protocol.js';
 import { PIDS } from './pids.js';
+import { log, logReply } from '../log.js';
 
 export class ObdError extends Error {
   constructor(message, key) {
@@ -54,11 +55,13 @@ export class Elm327 {
       const raw = await reply;
       if (raw !== null) {
         this.timeouts = 0;
+        logReply(cmd, raw);
         return raw;
       }
       // Any character aborts a pending request. Swallow its late reply so it
       // isn't mistaken for the answer to the next command.
       this.timeouts += 1;
+      log(`${cmd} -> no reply in ${timeout} ms, had ${cmd === '0902' ? '(hidden)' : JSON.stringify(this.buffer)}`);
       const drained = this.prompt(700);
       await this.transport.write(' ');
       await drained;
