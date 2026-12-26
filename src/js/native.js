@@ -9,6 +9,23 @@ globalThis.onNative = (type, detail) => bus.dispatchEvent(new CustomEvent(type, 
 export const onNative = (type, fn) => bus.addEventListener(type, (e) => fn(e.detail));
 
 const KEY = 'obd-adapter';
+// Remembering the adapter is a convenience, so storage failing is fine.
+function remember(address) {
+  try {
+    localStorage.setItem(KEY, address);
+  } catch {
+    // asks again next time
+  }
+}
+
+function recall() {
+  try {
+    return localStorage.getItem(KEY);
+  } catch {
+    return null;
+  }
+}
+
 const PROBLEMS = {
   denied: 'Dashlight needs the Nearby devices permission to reach your adapter. You can allow it in Android’s app settings.',
   off: 'Bluetooth is off. Turn it on, then connect.',
@@ -37,7 +54,7 @@ export class NativeTransport {
   }
 
   static async remembered() {
-    const address = localStorage.getItem(KEY);
+    const address = recall();
     if (!address) return null;
     const known = (await pairedDevices()).some((d) => d.address === address);
     return known ? new NativeTransport(address) : null;
@@ -57,7 +74,7 @@ export class NativeTransport {
       bus.addEventListener('open', (e) => {
         if (e.detail !== this.id) return;
         isOpen = true;
-        localStorage.setItem(KEY, this.address);
+        remember(this.address);
         resolve();
       }, { signal });
       bus.addEventListener('data', (e) => {

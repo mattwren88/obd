@@ -19,6 +19,7 @@
     "lint:css": "stylelint \"src/scss/**/*.scss\"",
     "lint:watch": "nodemon --watch src/js --watch src/scss --ignore src/scss/compiled.css --ext js,scss --exec \"npm run lint\"",
     "test": "node --test test/obd.test.mjs",
+    "preview": "npm run build && node scripts/preview.js",
     "android:web": "npm run build && node scripts/android-web.js",
     "android": "npm run android:web && gradle -p android assembleDebug"
   },
@@ -37,6 +38,7 @@
     "cssnano": "^10.2.0",
     "esbuild": "^0.28.2",
     "eslint": "^10.17.0",
+    "fake-indexeddb": "^6.2.9",
     "globals": "^17.15.1",
     "nodemon": "^3.1.14",
     "postcss": "^8.5.35",

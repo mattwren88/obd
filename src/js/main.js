@@ -105,4 +105,4 @@ if (native) {
 if (!native && 'serviceWorker' in navigator && !['localhost', '127.0.0.1'].includes(window.location.hostname)) {
   navigator.serviceWorker.register('sw.js');
 }
-if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});

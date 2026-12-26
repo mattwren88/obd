@@ -22,6 +22,8 @@ That runs the interface in a desktop browser, demo car included. To build the ap
 npm run android
 ```
 
+`npm run preview` builds `preview.html`, a single file with a simulated phone and car for reviewing the app in any browser.
+
 The APK lands in `android/app/build/outputs/apk/debug/`. Updates only install over an app signed with the same key, so keep `android/signing.jks` backed up. It is deliberately not in the repository.
 
 `npm test` runs the protocol and logic tests, `npm run lint` the linters, `npm run build` the production build.
