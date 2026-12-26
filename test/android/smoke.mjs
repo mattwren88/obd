@@ -150,8 +150,8 @@ async function main() {
   await tap(/text="save"/i);
   const place = await until('a backup place', () => seen('backupPlace'));
   assert.ok(place.place, JSON.stringify(place));
-  await until('the automatic first backup', () => seen('backupDone'));
-  const file = shell('find /sdcard -name smoke.json').trim();
+  assert.deepEqual(await until('the automatic first backup', () => seen('backupDone')), { ok: true });
+  const file = shell('find /sdcard/ -name 'smoke*' 2>/dev/null').trim();
   assert.match(shell(`cat "${file}"`), /"end":"dashlight"}$/);
   // A shorter backup must fully replace a longer one, also after a restart.
   await page(`DashlightNative.writeBackup('x'.repeat(5000))`);
