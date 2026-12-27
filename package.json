@@ -19,6 +19,7 @@
     "lint:css": "stylelint \"src/scss/**/*.scss\"",
     "lint:watch": "nodemon --watch src/js --watch src/scss --ignore src/scss/compiled.css --ext js,scss --exec \"npm run lint\"",
     "test": "node --test test/obd.test.mjs",
+    "tally": "node scripts/tally.js",
     "preview": "npm run build && node scripts/preview.js",
     "android:web": "npm run build && node scripts/android-web.js",
     "android": "npm run android:web && gradle -p android assembleDebug"
@@ -31,11 +32,13 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@fontsource/barlow": "^6.0.0",
+    "@fontsource/barlow-condensed": "^6.0.1",
     "@fontsource/barlow-semi-condensed": "^6.0.0",
     "browser-sync": "^3.0.4",
     "chokidar-cli": "^3.0.0",
     "concurrently": "^10.1.0",
     "cssnano": "^10.2.0",
+    "dseg": "^0.46.0",
     "esbuild": "^0.28.2",
     "eslint": "^10.17.0",
     "fake-indexeddb": "^6.2.9",

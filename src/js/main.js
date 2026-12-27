@@ -72,11 +72,18 @@ function choice(legend, name, options) {
     }), h('span', {}, label)))));
 }
 
+const LOOKS = [['classic', 'Classic'], ['digital', 'Digital'], ['rally', 'Rally']];
+const lookPicker = () => h('fieldset', {}, h('legend', {}, 'Theme'), h('div', { class: 'looks' }, LOOKS.map(([value, label]) => h('label', {},
+  h('input', { type: 'radio', name: 'look', value, checked: settings.look === value, onchange: () => save({ look: value }) }),
+  h('div', { class: 'look-sample', 'data-look': value, 'aria-hidden': 'true' }, '88'),
+  h('span', {}, label)))));
+
 document.querySelector('#settings').append(icon('settings'));
 document.querySelector('#settings').addEventListener('click', () => {
   const box = dialog('Settings',
     choice('Units', 'units', [['us', 'mph, °F'], ['metric', 'km/h, °C']]),
-    choice('Appearance', 'theme', [['auto', 'Match phone'], ['light', 'Day'], ['dark', 'Night']]),
+    lookPicker(),
+    choice('Day or night', 'theme', [['auto', 'Match phone'], ['light', 'Day'], ['dark', 'Night']]),
     auto.section(),
     backup.section(),
     hasLog() && h('button', { class: 'button', type: 'button', onclick: copyLog }, 'Copy connection log'),

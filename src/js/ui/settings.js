@@ -6,6 +6,7 @@ const region = (navigator.language || '').split('-')[1];
 const defaults = {
   units: ['US', 'LR', 'MM'].includes(region) ? 'us' : 'metric',
   theme: 'auto',
+  look: 'classic', // or 'digital', 'rally'
   gauges: DEFAULT_GAUGES,
   backup: null,
   auto: null, // see ui/auto.js
@@ -31,10 +32,14 @@ export function applyTheme() {
   let { theme } = settings;
   if (native) {
     if (theme === 'auto') theme = native.isNight() ? 'dark' : 'light';
-    native.setNight(theme === 'dark', theme === 'dark' || DARK_PAINTS.includes(paint));
   }
-  document.documentElement.dataset.theme = theme;
-  document.documentElement.dataset.paint = paint || 'none';
+  const page = document.documentElement;
+  Object.assign(page.dataset, { theme, look: settings.look, paint: paint || 'none' });
+  if (native) {
+    const painted = settings.look !== 'digital' && DARK_PAINTS.includes(paint); // digital keeps its own header
+    const ground = getComputedStyle(page).getPropertyValue('--ground').trim();
+    native.setNight(theme === 'dark', theme === 'dark' || painted, ground);
+  }
 }
 
 export function setPaint(next) {

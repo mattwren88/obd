@@ -101,8 +101,8 @@ public class MainActivity extends Activity {
     }
 
     @SuppressWarnings("deprecation") // the replacements need Android 11
-    void paintBars(boolean dark, boolean lightStatusIcons) {
-        if (root != null) root.setBackgroundColor(dark ? 0xff101917 : 0xffe8ede7);
+    void paintBars(int ground, boolean dark, boolean lightStatusIcons) {
+        if (root != null) root.setBackgroundColor(ground);
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE
                 | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
                 | (lightStatusIcons ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR)

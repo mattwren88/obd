@@ -17,8 +17,8 @@ export async function exportBackup(settings) {
     last = s;
     return true;
   });
-  const { units, theme, gauges, car } = settings;
-  const body = { app: 'dashlight', version: 1, ...data, samples, settings: { units, theme, gauges, car: car || null } };
+  const { units, theme, look, gauges, car } = settings;
+  const body = { app: 'dashlight', version: 1, ...data, samples, settings: { units, theme, look, gauges, car: car || null } };
   return `${JSON.stringify(body).slice(0, -1)},${END}`;
 }
 

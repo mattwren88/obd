@@ -97,8 +97,8 @@ export function setUpBackup(car, onRestored) {
     }
     try {
       const added = await restoreBackup(data);
-      const { units, theme, gauges, car: lastCar } = data.settings || {};
-      if (!settings.car && lastCar) save({ units: units || settings.units, theme: theme || settings.theme, gauges: gauges || settings.gauges, car: lastCar });
+      const { units, theme, look, gauges, car: lastCar } = data.settings || {};
+      if (!settings.car && lastCar) save({ units: units || settings.units, theme: theme || settings.theme, look: look || settings.look, gauges: gauges || settings.gauges, car: lastCar });
       onRestored();
       message('Backup restored', `Trips added: ${added.trips}. Scans: ${added.scans}. Repairs and reminders: ${added.other}. Anything already on this phone was kept.`);
       if (!settings.backup) native.adoptBackup(); // carry on using the same file

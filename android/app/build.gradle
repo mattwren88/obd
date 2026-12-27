@@ -10,8 +10,8 @@ android {
         applicationId 'com.mattwren.dashlight'
         minSdk 29
         targetSdk 35
-        versionCode 4
-        versionName '1.3'
+        versionCode 5
+        versionName '1.4'
     }
     // Android only installs an update signed with the same key as the installed app.
     // Keep android/signing.jks somewhere safe; without it a throwaway key is used.

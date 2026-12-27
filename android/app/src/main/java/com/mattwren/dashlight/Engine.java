@@ -12,6 +12,7 @@ import android.content.Intent;
 import android.content.MutableContextWrapper;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
+import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
@@ -62,6 +63,7 @@ class Engine {
     private boolean waiting; // trying to connect by itself
     private boolean autoPending;
     private boolean dark;
+    private int ground;
     private boolean lightStatusIcons;
     private volatile boolean night;
     private volatile String insets = "{\"top\":0,\"bottom\":0}";
@@ -104,7 +106,7 @@ class Engine {
         if (parent != null) parent.removeView(web);
         setNight(next.getResources().getConfiguration());
         next.keepScreenOn(active);
-        if (ready) next.paintBars(dark, lightStatusIcons);
+        if (ready) next.paintBars(ground, dark, lightStatusIcons);
     }
 
     /** The screen is gone. Carries on only for an automatic connection. */
@@ -407,12 +409,13 @@ class Engine {
         }
 
         @JavascriptInterface
-        public void setNight(boolean darkPage, boolean lightIcons) {
+        public void setNight(boolean darkPage, boolean lightIcons, String color) {
             main.post(() -> {
                 dark = darkPage;
                 lightStatusIcons = lightIcons;
-                web.setBackgroundColor(dark ? 0xff101917 : 0xffe8ede7);
-                if (activity != null) activity.paintBars(dark, lightStatusIcons);
+                ground = Color.parseColor(color);
+                web.setBackgroundColor(ground);
+                if (activity != null) activity.paintBars(ground, dark, lightStatusIcons);
             });
         }
     }

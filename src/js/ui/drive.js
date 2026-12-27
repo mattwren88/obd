@@ -51,6 +51,6 @@ export function openDrive(car) {
   });
   document.body.append(el);
   el.showModal();
-  if (native) native.setNight(true, true);
+  if (native) native.setNight(true, true, '#000000');
   update();
 }

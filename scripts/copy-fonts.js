@@ -13,3 +13,9 @@ for (const [family, weight] of files) {
   const src = path.join(__dirname, `../node_modules/@fontsource/${family}/files/${name}`);
   fs.copyFileSync(src, path.join(out, `${family}-${weight}.woff2`));
 }
+const modules = path.join(__dirname, '../node_modules');
+fs.copyFileSync(path.join(modules, '@fontsource/barlow-condensed/files/barlow-condensed-latin-700-italic.woff2'), path.join(out, 'barlow-condensed-700-italic.woff2'));
+fs.copyFileSync(path.join(modules, 'dseg/fonts/DSEG7-Classic/DSEG7Classic-BoldItalic.woff2'), path.join(out, 'dseg7.woff2'));
+// Both font licenses ask to travel with the fonts.
+fs.copyFileSync(path.join(modules, '@fontsource/barlow-condensed/LICENSE'), path.join(out, 'barlow-LICENSE.txt'));
+fs.copyFileSync(path.join(modules, 'dseg/DSEG-LICENSE.txt'), path.join(out, 'dseg-LICENSE.txt'));
