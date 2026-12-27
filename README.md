@@ -2,7 +2,7 @@
 
 Car diagnostics for Android: plain-English trouble codes, a health summary, live gauges with a drive mode, trends across trips, a repair log, maintenance reminders, and automatic backup to Google Drive. No ads, no account; data stays on the phone.
 
-**Install:** open [dashlight-1.2.apk](https://github.com/mattwren88/obd/raw/claude/kind-brown-itzifv/download/dashlight-1.2.apk) on an Android 10 or newer phone.
+**Install:** open [dashlight-1.3.apk](https://github.com/mattwren88/obd/raw/claude/kind-brown-itzifv/download/dashlight-1.3.apk) on an Android 10 or newer phone.
 
 ## What you need
 
