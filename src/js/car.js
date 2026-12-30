@@ -114,6 +114,7 @@ export class Car extends EventTarget {
   async connect(kind) {
     if (this.state !== 'idle') return;
     this.error = null;
+    this.problem = null;
     let transport;
     try {
       if (kind === 'demo') transport = new DemoTransport();
@@ -124,6 +125,7 @@ export class Car extends EventTarget {
         if (!transport) transport = await Transport.choose(this.pickDevice);
       }
     } catch (err) {
+      this.problem = err.key;
       if (err instanceof ObdError) this.error = err.message;
       else if (err.name !== 'NotFoundError') this.error = 'Chrome couldn’t list your adapters. Check that Bluetooth is on and Chrome is allowed to use nearby devices.';
       this.emit('status');

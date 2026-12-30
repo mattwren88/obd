@@ -27,14 +27,14 @@ const auto = setUpAuto(car);
 async function copyLog() {
   let copied = true;
   try {
-    if (native) native.copy(logText());
-    else await navigator.clipboard.writeText(logText());
+    if (native) native.copy(logText(auto.report()));
+    else await navigator.clipboard.writeText(logText(auto.report()));
   } catch {
     copied = false;
   }
   dialog(copied ? 'Log copied' : 'Connection log',
     h('p', {}, copied ? 'Paste it wherever you’re asking for help. Your VIN is left out.' : 'Copying is blocked here, but you can select the text.'),
-    !copied && h('pre', {}, logText()));
+    !copied && h('pre', {}, logText(auto.report())));
 }
 
 const views = { check: checkView(car, upkeep.banner, copyLog), live: liveView(car), history: historyView(car), upkeep };

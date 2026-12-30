@@ -34,6 +34,7 @@ window.DashlightNative = {
   close: () => { car = null; },
   bluetoothSettings: () => onlyInApp('On your phone, this opens Android’s Bluetooth settings.'),
   setAuto() {},
+  autoStatus: () => 'null',
   autoHold() {},
   autoDone() {},
   allowNotifications() {},

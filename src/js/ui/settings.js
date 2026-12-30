@@ -9,7 +9,7 @@ const defaults = {
   look: 'classic', // or 'digital', 'rally'
   gauges: DEFAULT_GAUGES,
   backup: null,
-  auto: null, // see ui/auto.js
+  auto: null, // off is false; // see ui/auto.js
 };
 
 function load() {

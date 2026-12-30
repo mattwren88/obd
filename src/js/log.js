@@ -35,6 +35,6 @@ export function logReply(cmd, raw) {
 
 export const hasLog = () => head.length > 0;
 
-export function logText() {
-  return ['Dashlight 1.4 connection log', navigator.userAgent, ...head, ...(skipped ? [`... ${skipped} lines left out ...`] : []), ...tail].join('\n');
+export function logText(extra = '') {
+  return ['Dashlight 1.5 connection log', navigator.userAgent, ...(extra ? [extra] : []), ...head, ...(skipped ? [`... ${skipped} lines left out ...`] : []), ...tail].join('\n');
 }

@@ -330,6 +330,11 @@ class Engine {
             CarReceiver.setDevice(app, address);
         }
 
+        @JavascriptInterface
+        public String autoStatus() {
+            return CarReceiver.lastJoined(app);
+        }
+
         /** Between automatic tries: keep the service up while there's no connection. */
         @JavascriptInterface
         public void autoHold() {
